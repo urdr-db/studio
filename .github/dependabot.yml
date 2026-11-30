@@ -56,6 +56,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Its tag names the Rust version to install (the database pins it in
+    # core/rust-toolchain.toml), not a release of the action.
+    ignore:
+      - dependency-name: dtolnay/rust-toolchain
     groups:
       actions:
         patterns: ["*"]
