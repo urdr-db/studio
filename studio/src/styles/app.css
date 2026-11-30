@@ -3481,18 +3481,25 @@ textarea.input.mono {
 
 .splitter:hover::before,
 .splitter:focus-visible::before,
-body[data-resizing] .splitter::before {
+.splitter.dragging::before {
   background: var(--accent-ring);
 }
 
-body[data-resizing="x"] {
-  cursor: col-resize;
+/* Over the whole page while a splitter is dragged (see Splitter.tsx): one
+   element, so starting and ending a drag restyles nothing else. */
+.resize-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
   user-select: none;
 }
 
-body[data-resizing="y"] {
+.resize-cover.x {
+  cursor: col-resize;
+}
+
+.resize-cover.y {
   cursor: row-resize;
-  user-select: none;
 }
 
 /* Thin scrollbars in the panel colours. */

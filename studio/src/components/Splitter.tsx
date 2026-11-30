@@ -1,7 +1,14 @@
 // A splitter between two panels: drag it, or focus it and use the arrow
 // keys, to resize the panel before it. A double-click puts the panel back to
 // its first size (`onReset`, or `size.initial`). It sits in the 6 px gap between the panels.
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+//
+// While it is dragged, a cover over the whole page shows the resize cursor
+// and keeps the pointer from selecting text or lighting up what it passes.
+// The cover is one element added and taken away: a mark on <body> that the
+// styles follow instead made WebKit (the macOS app) restyle every element
+// on the page, a quarter of a second with a long document in the preview,
+// once as the drag started and again as it ended.
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { Size } from "../lib/layout";
 
 export interface SplitterProps {
@@ -20,15 +27,21 @@ export interface SplitterProps {
 const STEP = 16;
 
 export function Splitter({ axis, label, value, size, onChange, onReset, after = false }: SplitterProps) {
-  const drag = useRef<{ from: number; start: number } | undefined>(undefined);
+  const drag = useRef<{ from: number; start: number; cover: HTMLElement } | undefined>(undefined);
   const sign = after ? -1 : 1;
+  // A splitter that goes away mid-drag takes its cover with it.
+  useEffect(() => () => drag.current?.cover.remove(), []);
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { from: axis === "x" ? e.clientX : e.clientY, start: value };
-    document.body.dataset.resizing = axis;
+    const cover = document.createElement("div");
+    cover.className = `resize-cover ${axis}`;
+    document.body.append(cover);
+    e.currentTarget.classList.add("dragging");
+    drag.current?.cover.remove();
+    drag.current = { from: axis === "x" ? e.clientX : e.clientY, start: value, cover };
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -36,8 +49,9 @@ export function Splitter({ axis, label, value, size, onChange, onReset, after = 
     onChange(d.start + sign * ((axis === "x" ? e.clientX : e.clientY) - d.from));
   };
   const up = (e: PointerEvent<HTMLDivElement>) => {
+    drag.current?.cover.remove();
     drag.current = undefined;
-    delete document.body.dataset.resizing;
+    e.currentTarget.classList.remove("dragging");
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
   const key = (e: KeyboardEvent<HTMLDivElement>) => {

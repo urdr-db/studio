@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- Dragging a splitter no longer freezes Studio for a moment as the drag starts and ends. With a long document in the Browse preview, the macOS app (WebKit) stalled for a quarter of a second or more each time.
+
 ## 0.6.1
 
 - Dependencies: CodeMirror commands 6.11.2 and search 6.7.3, Vite 8.4.0. CodeMirror's view stays on 6.43: 6.44.0 to 6.44.2 leave a stray empty line when you type over a selection of several lines.

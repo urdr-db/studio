@@ -145,7 +145,13 @@ test("previews a long document in blocks and keeps it while the preview is resiz
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + box.width / 2 + i * 8, box.y + box.height / 2);
+  // While dragging, one cover over the page carries the resize cursor; the
+  // page itself gets no mark (one made WebKit restyle the whole source).
+  await expect(page.locator(".resize-cover.x")).toHaveCount(1);
+  await expect(page.locator(".resize-cover.x")).toHaveCSS("cursor", "col-resize");
+  expect(await page.evaluate(() => Object.keys(document.body.dataset))).toEqual([]);
   await page.mouse.up();
+  await expect(page.locator(".resize-cover")).toHaveCount(0);
   expect((await preview(page).boundingBox())!.width).toBeLessThan(before - 40);
   await expect(source.locator(".code-block").first()).toHaveAttribute("data-seen", "yes");
 });
