@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# Urðr Studio from this checkout on top of a published server image
+# (decision `studio-docker-layer` in urdr-db/database): for trying Studio
+# changes inside the server's image in about a minute, with no Rust. The
+# server in it is the base image's, not the pinned core's.
+#
+#   git submodule update --init
+#   docker build -t urdr-studio .
+#   docker run ... urdr-studio   (see docs/running.md)
+#
+# The base is URDR_BASE:URDR_TAG, `ghcr.io/urdr-db/urdr:latest` by
+# default. Studio's schema validator goes in only when it was built
+# beforehand (`cd core && cargo xtask build-wasm ../studio/src/validator/pkg`);
+# without it, project files are not checked against their schemas.
+
+ARG URDR_BASE=ghcr.io/urdr-db/urdr
+ARG URDR_TAG=latest
+
+FROM node:22-bookworm-slim AS studio
+WORKDIR /src
+# Packages first, so a change to Studio's code reuses this layer; the
+# npm cache stays between builds.
+COPY core/clients/typescript/package.json core/clients/typescript/package-lock.json core/clients/typescript/
+COPY studio/package.json studio/package-lock.json studio/
+RUN --mount=type=cache,target=/root/.npm \
+    cd core/clients/typescript && npm ci --no-audit --no-fund \
+ && cd /src/studio && npm ci --no-audit --no-fund
+COPY core/clients/typescript core/clients/typescript
+RUN cd core/clients/typescript && npm run build
+COPY core/docs/guide core/docs/guide
+COPY studio studio
+# Only the server's build (dist/), and no type check: CI checks the code,
+# this image is for looking at it.
+RUN cd studio \
+ && if [ ! -f src/validator/pkg/urdr_validate_wasm_bg.wasm ]; then \
+      echo "No schema validator in src/validator/pkg: this Studio will not check project files against their schemas."; \
+    fi \
+ && npx vite build
+
+FROM ${URDR_BASE}:${URDR_TAG}
+# Replaces the base image's Studio. Files of the old build whose names no
+# longer occur stay beside it, unused: the image has no shell to remove them.
+COPY --from=studio /src/studio/dist /usr/share/urdr/studio

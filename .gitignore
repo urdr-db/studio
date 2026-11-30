@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/dist-app
+**/dist-desktop
+desktop/src-tauri/target
+desktop/src-tauri/gen
+*.swp
+.DS_Store
+.idea/
+.vscode/
+/test-results
+/playwright-report

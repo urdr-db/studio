@@ -1,0 +1,9 @@
+# Which servers each Studio release works with
+
+Studio talks to the server over the Ratatoskr protocol with the TypeScript client from the database repository. A Studio release is built and tested against one database commit (`core/`), and works with the servers listed here. Newer servers keep older requests working within a major version, so the upper bound is open unless a row says otherwise.
+
+| Studio | Built against | Works with servers |
+|---|---|---|
+| 0.6.0 | database 0.5.2 | 0.5.2 and later 0.5.x |
+
+When a Studio change starts using a request or field that older servers lack, raise the lower bound in the next row.

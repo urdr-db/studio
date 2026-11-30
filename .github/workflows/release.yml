@@ -1,0 +1,69 @@
+name: Release
+
+# A `v*` tag (for example v0.6.0) makes a draft GitHub release with Urðr
+# Studio's two zips and SHA256SUMS: urdr-studio-VERSION.zip, the folder to
+# name with `urdr serve --studio DIR` (the database's Docker image takes
+# this one, see studio.version there), and urdr-studio-app-VERSION.zip, the
+# offline app, which needs no server. desktop.yml adds the installers to
+# the same release. Publish the draft by hand once both have finished.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  studio:
+    name: Urðr Studio zips
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - name: The tag matches Studio's version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          have=$(node -p "require('./studio/package.json').version")
+          [ "$version" = "$have" ] || { echo "::error::tag $GITHUB_REF_NAME, but studio/package.json says $have"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: validator
+          workspaces: core
+      - run: npm ci && npm run build
+        working-directory: core/clients/typescript
+      - uses: ./.github/actions/validator
+      - run: npm ci && npm run build
+        working-directory: studio
+      - name: Zip the built app
+        run: |
+          mkdir -p dist
+          cp -r studio/dist "urdr-studio-$VERSION"
+          cp -r studio/dist-app "urdr-studio-app-$VERSION"
+          zip -qr "dist/urdr-studio-$VERSION.zip" "urdr-studio-$VERSION"
+          zip -qr "dist/urdr-studio-app-$VERSION.zip" "urdr-studio-app-$VERSION"
+          (cd dist && sha256sum *.zip > SHA256SUMS && cat SHA256SUMS)
+      - name: Draft release
+        run: |
+          core=$(git -C core rev-parse HEAD)
+          notes="Urðr Studio $VERSION, built against urdr-db/database@${core:0:12}. See docs/compatibility.md for the server versions it works with."
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Urðr Studio $VERSION" --notes "$notes"
+          fi

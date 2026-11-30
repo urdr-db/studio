@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/dist-app
+**/dist-desktop
+core/target
+desktop/src-tauri/target
+.git
+core/.git

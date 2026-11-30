@@ -1,0 +1,62 @@
+name: CI
+
+# Urðr Studio against the pinned database (the `core` submodule): the
+# TypeScript client and the schema validator are built from core/, Studio
+# is type-checked and built, and its browser tests run in headless Chrome
+# against a `urdr` server built from the same core commit. The desktop
+# app has its own workflow (desktop.yml).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  studio:
+    name: Build and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: TypeScript client (from core)
+        working-directory: core/clients/typescript
+        run: npm ci && npm run build
+      - uses: ./.github/actions/validator
+      - name: Build Studio (type check, CSS rules, web, offline app)
+        working-directory: studio
+        run: npm ci && npm run build
+      - name: Desktop build of Studio
+        working-directory: studio
+        run: npx vite build --mode desktop
+      - name: The test server (from core)
+        working-directory: core
+        timeout-minutes: 20
+        run: cargo build -p urdr-server
+      - name: Browser tests
+        working-directory: studio
+        timeout-minutes: 20
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e

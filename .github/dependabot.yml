@@ -1,0 +1,61 @@
+version: 2
+updates:
+  # The pinned database (core/): a daily pull request moves it to the
+  # database's latest main, so Studio picks up client, validator and user
+  # guide changes. CI runs the browser tests against the new core.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: daily
+    commit-message:
+      prefix: "core"
+
+  - package-ecosystem: npm
+    directory: /studio
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+    groups:
+      studio:
+        update-types: [minor, patch]
+      studio-major:
+        update-types: [major]
+    commit-message:
+      prefix: "studio"
+
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      desktop-npm:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "desktop"
+
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      desktop-cargo:
+        update-types: [minor, patch]
+      desktop-cargo-major:
+        update-types: [major]
+    commit-message:
+      prefix: "desktop"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
