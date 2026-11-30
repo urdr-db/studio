@@ -579,11 +579,20 @@ test("hover card: unfolding more of it keeps it on its side, under the pointer",
       .toBe(true);
 
   // Folded, the card fits above the line; unfolded, it would not.
+  // The card's width, and so its height, can differ by a few pixels
+  // between two opens (it is pushed against the window's right edge and
+  // wraps to the room left), so open again until the card has the height
+  // the line was placed for.
   await open(300);
-  const folded = (await card.boundingBox())!;
-  await page.mouse.move(0, 0);
-  await expect(card).toBeHidden();
-  await open(folded.height + 12);
+  let height = (await card.boundingBox())!.height;
+  for (let tries = 0; ; tries++) {
+    await page.mouse.move(0, 0);
+    await expect(card).toBeHidden();
+    await open(height + 12);
+    const now = (await card.boundingBox())!.height;
+    if (now === height || tries === 3) break;
+    height = now;
+  }
   expect(await card.evaluate((c) => c.classList.contains("cm-tooltip-above"))).toBe(true);
 
   // On the card and unfolding it, the card stays above, under the pointer.
