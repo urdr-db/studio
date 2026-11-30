@@ -1,6 +1,6 @@
 [package]
 name = "urdr-studio-desktop"
-version = "0.6.0"
+version = "0.6.1"
 description = "Urðr Studio as a desktop app (work package ST-15)"
 edition = "2024"
 rust-version = "1.88"

@@ -4,6 +4,7 @@ Studio talks to the server over the Ratatoskr protocol with the TypeScript clien
 
 | Studio | Built against | Works with servers |
 |---|---|---|
+| 0.6.1 | database 0.5.2 | 0.5.2 and later 0.5.x |
 | 0.6.0 | database 0.5.2 | 0.5.2 and later 0.5.x |
 
 When a Studio change starts using a request or field that older servers lack, raise the lower bound in the next row.
