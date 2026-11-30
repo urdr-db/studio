@@ -156,7 +156,8 @@ build it; `cargo test` in `desktop/src-tauri` runs its tests.
 `.github/workflows/desktop.yml` checks the app on Linux for every pull
 request that changes it, Studio or the TypeScript client (format, clippy,
 tests and `cargo deny` with the repository's `deny.toml`). It builds the
-installers for macOS (one universal app for Apple silicon and Intel),
+installers for macOS (Apple silicon only since 0.6.1; Intel Macs are not
+built, decision `macos-apple-silicon-only`),
 Windows (`.msi` and `.exe`) and Linux (`.AppImage`, `.deb` and `.rpm`) when
 a `v*` tag is pushed, or when started by hand from the Actions tab. They
 are kept as the run's artifacts for 14 days. On a `v*` tag (a pushed tag,

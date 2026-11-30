@@ -134,9 +134,11 @@ jobs:
         include:
           - name: macOS
             os: macos-latest
-            args: --target universal-apple-darwin
-            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-            out: target/universal-apple-darwin/release/bundle
+            # Apple silicon only (decision `macos-apple-silicon-only` in
+            # the database repository); no Intel build.
+            args: --target aarch64-apple-darwin
+            rust-targets: aarch64-apple-darwin
+            out: target/aarch64-apple-darwin/release/bundle
           - name: Windows
             os: windows-latest
             args: ""
