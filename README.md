@@ -34,7 +34,7 @@ In an existing clone, `git submodule update --init` fetches `core/`. `npm run de
 
 ## Versions and releases
 
-Studio has its own version numbers, separate from the server's. `docs/compatibility.md` says which server versions each Studio release works with. Pushing a `v*` tag builds a draft release with the two Studio zips and the desktop installers. The database's Docker image takes the Studio zip named in its `studio.version` file.
+Studio has its own version numbers, separate from the server's. `docs/compatibility.md` says which server versions each Studio release works with. To release, raise the version in `studio/package.json`, `desktop/package.json` and `desktop/src-tauri/Cargo.toml`, then run **Release** from the Actions tab on `main`: it tags the commit and builds a draft release with the two Studio zips and the desktop installers. Publish the draft by hand. The database's Docker image takes the Studio zip named in its `studio.version` file.
 
 ## Licence
 
