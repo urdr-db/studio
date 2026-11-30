@@ -4,6 +4,7 @@
 
 - Dependencies: CodeMirror commands 6.11.2 and search 6.7.3, Vite 8.4.0. CodeMirror's view stays on 6.43: 6.44.0 to 6.44.2 leave a stray empty line when you type over a selection of several lines.
 - An attribute or element hover card that shows a problem no longer starts with a grey line above its head.
+- The macOS desktop app is built for Apple silicon only; the Intel part of the universal app is dropped (decision `macos-apple-silicon-only` in urdr-db/database).
 
 ## 0.6.0
 
