@@ -2,6 +2,8 @@
 
 ## Next
 
+- Desktop app: serde_json 1.0.157, for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+- Where the preview page cannot be framed, the inline output gets a new frame, so it no longer stays blank now and then.
 - Dragging a splitter no longer freezes Studio for a moment as the drag starts and ends. With a long document in the Browse preview, the macOS app (WebKit) stalled for a quarter of a second or more each time.
 
 ## 0.6.1

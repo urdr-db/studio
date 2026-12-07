@@ -53,6 +53,8 @@ export function HtmlPreview({ html, title }: { html: string; title: string }) {
     if (ready.current) frame.current?.contentWindow?.postMessage({ html }, "*");
   }, [html]);
 
-  if (inline) return <iframe className="output-preview" title={title} sandbox="" srcDoc={html} />;
-  return <iframe ref={frame} className="output-preview" title={title} sandbox="allow-scripts" src={PAGE} />;
+  // Each has a key of its own, so the inline output gets a new frame
+  // rather than the one still loading, or refused, the preview page.
+  if (inline) return <iframe key="inline" className="output-preview" title={title} sandbox="" srcDoc={html} />;
+  return <iframe key="page" ref={frame} className="output-preview" title={title} sandbox="allow-scripts" src={PAGE} />;
 }
