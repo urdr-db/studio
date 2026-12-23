@@ -1,7 +1,9 @@
 // Metrics: what the server has counted since it started (decision
 // `server-metrics`), for administrators, on the Logs page beside the
-// logs. Polled while shown; lib/metrics.ts reads them.
+// logs, with the server's health from protocol 1.20: free disk space,
+// memory, log sizes and databases that take no changes. Polled while shown; lib/metrics.ts reads them.
 import type { Client, RequestMetrics } from "@urdr/client";
+import { databaseName, disks, isLow } from "../lib/health";
 import { percentile, useMetrics } from "../lib/metrics";
 import { requestAction } from "../lib/serverlog";
 
@@ -60,6 +62,7 @@ export function Metrics({ client }: { client: Client }) {
   const share = all ? (100 * failed) / all : 0;
   const largest = Math.max(1, ...requests.map((r) => r.count), m.http.count);
   const httpFailed = m.httpStatuses.filter((s) => s.status >= 400).reduce((n, s) => n + s.count, 0);
+  const onDisks = disks(m);
   const databases = [...m.databases].sort((a, b) => b.bytes - a.bytes);
   const biggest = Math.max(1, ...databases.map((d) => d.bytes));
   return (
@@ -104,15 +107,39 @@ export function Metrics({ client }: { client: Client }) {
             Urdr {m.serverVersion}, up since {since}
           </span>
         </div>
-        <div className="tile">
-          <span className="label">Disk</span>
-          <span className="big">{bytes(disk)}</span>
-          <span className="sub">
-            in {m.databases.length} {m.databases.length === 1 ? "database" : "databases"}
+        {/* From a server before protocol 1.20, which tells no more. */}
+        {m.disks.length === 0 && (
+          <div className="tile">
+            <span className="label">Disk</span>
+            <span className="big">{bytes(disk)}</span>
+            <span className="sub">
+              in {m.databases.length} {m.databases.length === 1 ? "database" : "databases"}
+            </span>
+          </div>
+        )}
+        {onDisks.map((d) => (
+          <div key={d.folder} className={onDisks.length === 1 ? "tile wide" : "tile"}>
+            <span className="label">Free disk space</span>
+            <span className={isLow(d) ? "big low" : "big"}>{bytes(d.freeBytes)}</span>
+            <span className={isLow(d) ? "meter" : "meter calm"} aria-hidden="true">
+              <span style={{ width: `${d.sizeBytes ? 100 * (1 - d.freeBytes / d.sizeBytes) : 0}%` }} />
+            </span>
+            <span className="sub">
+              of {bytes(d.sizeBytes)}, for {d.folders.join(" and ")}
+            </span>
+          </div>
+        ))}
+        {m.memoryBytes !== undefined && (
+          <div className="tile">
+            <span className="label">Memory</span>
+            <span className="big">{bytes(m.memoryBytes)}</span>
+            <span className="sub">the server uses now</span>
+          </div>
+        )}
+        <div className={m.disks.length ? "tile full" : "tile wide"}>
+          <span className="label">
+            Databases on disk{m.disks.length > 0 && databases.length > 0 && `: ${bytes(disk)}`}
           </span>
-        </div>
-        <div className="tile wide">
-          <span className="label">Databases on disk</span>
           {databases.length === 0 ? (
             <span className="sub">No database yet.</span>
           ) : (
@@ -120,11 +147,19 @@ export function Metrics({ client }: { client: Client }) {
               <tbody>
                 {databases.map((d) => (
                   <tr key={d.database}>
-                    <td className="name">{d.database}</td>
+                    <td className="name">
+                      {databaseName(d.database)}
+                      {d.writable === false && <span className="low"> takes no changes</span>}
+                    </td>
                     <td className="bar" aria-hidden="true">
                       <span style={{ width: `${(100 * d.bytes) / biggest}%` }} />
                     </td>
                     <td className="num">{bytes(d.bytes)}</td>
+                    {d.logBytes !== undefined && (
+                      <td className="num" title="The write-ahead log, part of the size: changes not yet written into the database's own files">
+                        {bytes(d.logBytes)} log
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -2,6 +2,7 @@
 
 ## Next
 
+- Administrators see the server's health. Logs > Metrics shows the free disk space, the memory in use, the size of each database's log and which databases take no changes. Home warns when a disk has less than a tenth free or a database takes no changes. This needs a server with protocol 1.20; with an older one Studio shows what it did before.
 - CI: a pull request fails when its commits are authored as Claude or carry a Claude co-author or session trailer, or its description has a Claude Code footer or session link (`.github/workflows/attribution.yml`).
 - Desktop app: serde_json 1.0.157, for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
 - Where the preview page cannot be framed, the inline output gets a new frame, so it no longer stays blank now and then.

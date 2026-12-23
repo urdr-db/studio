@@ -20,7 +20,9 @@ function binary(): string {
   return bin;
 }
 
-export async function startServer(): Promise<{ port: number; dataDir: string; folderRoot: string; stop: () => void }> {
+/** Starts a server on a fresh data directory, which `prepare` may change
+ * before the start. */
+export async function startServer(prepare?: (dataDir: string) => void): Promise<{ port: number; dataDir: string; folderRoot: string; stop: () => void }> {
   const dataDir = mkdtempSync(join(tmpdir(), "urdr-studio-"));
   // A folder root, outside the data directory, under which administrators
   // may open folders to queries; `letters` is there to open.
@@ -30,6 +32,7 @@ export async function startServer(): Promise<{ port: number; dataDir: string; fo
     env: { ...process.env, URDR_ADMIN_PASSWORD: PASSWORD },
     stdio: "pipe",
   });
+  prepare?.(dataDir);
   // The server serves the built app itself under /studio/, and also lets
   // pages from `vite preview` connect.
   const args = ["serve", "--data-dir", dataDir, "--listen", "127.0.0.1:0", "--studio", dist];

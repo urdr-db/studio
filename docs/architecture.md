@@ -314,7 +314,11 @@ such stores, each with an expected version or `create` mode.
 For administrators, the Logs page polls `readServerLog` and the metrics
 view polls `readMetrics`. Neither read is itself logged by the server,
 so polling does not fill the log with its own requests. Rates are worked
-out from the difference between two reads (`lib/metrics.ts`). Beside the
+out from the difference between two reads (`lib/metrics.ts`). From
+protocol 1.20 the metrics carry the server's health: free disk space,
+memory, log sizes and whether each database takes changes.
+`lib/health.ts` picks out what Home warns of; what an older server does
+not send counts as unknown and warns of nothing. Beside the
 server's log, Studio shows its own (`lib/requests.ts`): every request
 this page sent, with how long it took and how it ended.
 

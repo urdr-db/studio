@@ -5,7 +5,9 @@
 // saved servers; logged in, it adds a Server band and the databases, and
 // for an administrator the server's numbers, sizes, backups and log.
 // Everything comes from requests Studio already makes; the server's
-// numbers are read when Home opens and with Refresh, never polled.
+// numbers are read when Home opens and with Refresh, never polled. A disk
+// that is almost full or a database that takes no changes shows as a
+// warning above the rest, and only then (lib/health.ts).
 //
 // In Edit (decision `studio-modes`) the server's administration stays
 // away: no Server band, no activity, no sizes or backups on the database
@@ -25,6 +27,7 @@ import { requestAction } from "../lib/serverlog";
 import { loadServers, type SavedServer } from "../lib/servers";
 import { ago, clearHistory, historyRuns, loadHistory, onHistory } from "../lib/storage";
 import { bytes, duration, uptime } from "./Metrics";
+import { databaseName, healthWarnings, type HealthWarning } from "../lib/health";
 import { percentile } from "../lib/metrics";
 
 /** The server Studio is logged in to. */
@@ -45,6 +48,8 @@ export interface HomeProps {
   onBrowse(database?: string): void;
   onNewQuery(): void;
   onLogs(): void;
+  /** The Logs page at its Metrics. */
+  onMetrics(): void;
   /** Opens the guides, at a page if one is given. */
   onGuide(file?: string): void;
   onOpenProject(id: string): void;
@@ -117,7 +122,27 @@ function serverFigures(m: ServerMetrics): Figure[] {
   ];
 }
 
-export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQuery, onGuide, onLogs, onOpenProject, onProjects, onLogIn, mode = "manage" }: HomeProps) {
+/** What to act on, one line each: only shown when something is wrong. */
+function Warning({ warning: w }: { warning: HealthWarning }) {
+  if (w.kind === "disk") {
+    return (
+      <span>
+        <b>The disk for {w.disk.folders.join(" and ")} is almost full:</b> {bytes(w.disk.freeBytes)} free of {bytes(w.disk.sizeBytes)}. {w.disk.folders.includes("databases") ? "Databases take no new data once it is full." : "New backups fail once it is full."}
+      </span>
+    );
+  }
+  const several = w.databases.length > 1;
+  return (
+    <span>
+      <b>
+        {w.databases.join(", ")} {several ? "take" : "takes"} no changes.
+      </b>{" "}
+      {several ? "Their disk may be full or have failed, or they" : "Its disk may be full or have failed, or it"} cannot be opened. The server's own log says why.
+    </span>
+  );
+}
+
+export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQuery, onGuide, onLogs, onMetrics, onOpenProject, onProjects, onLogIn, mode = "manage" }: HomeProps) {
   const client = server?.client;
   const admin = !!server && server.perms.known && server.perms.isAdmin();
   const manage = mode === "manage";
@@ -176,7 +201,8 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
   }, [client, admin, manage]);
   useEffect(readServer, [readServer]);
 
-  const sizes = useMemo(() => new Map(metrics?.databases.map((d) => [d.database, d.bytes])), [metrics]);
+  const sizes = useMemo(() => new Map(metrics?.databases.map((d) => [databaseName(d.database), d.bytes])), [metrics]);
+  const warnings = manage && metrics ? healthWarnings(metrics) : [];
   /** The newest backup of each database. */
   const lastBackup = useMemo(() => {
     const m = new Map<string, Date>();
@@ -313,6 +339,20 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
             )}
           </span>
         </div>
+
+        {warnings.length > 0 && (
+          <section className="notice error health" role="alert" aria-label="Server health">
+            <Icon name="alert" size={18} />
+            <span className="lines">
+              {warnings.map((w) => (
+                <Warning key={w.kind === "disk" ? w.disk.folder : w.kind} warning={w} />
+              ))}
+            </span>
+            <button type="button" className="btn small" onClick={onMetrics}>
+              Open metrics
+            </button>
+          </section>
+        )}
 
         {(last || openProject) && (
           <section className="home-split" aria-label="Continue">
