@@ -221,6 +221,11 @@ export function App() {
   }, [toast]);
   // The Settings section a command asked for.
   const [section, setSection] = useState<{ section: Section; n: number }>();
+  // Whether the Logs page opens at its Metrics, as from Home's warning.
+  const [atMetrics, setAtMetrics] = useState(false);
+  useEffect(() => {
+    if (page !== "logs") setAtMetrics(false);
+  }, [page]);
   /**
    * Opens a page that only Manage shows. From Edit it switches to Manage
    * and says so, with a way back; a user who cannot switch (who manages
@@ -596,6 +601,10 @@ export function App() {
               onQuery={(text) => openQuery(text, null)}
               onNewQuery={() => openQuery("", null)}
               onLogs={() => setPage("logs")}
+              onMetrics={() => {
+                setAtMetrics(true);
+                setPage("logs");
+              }}
               onGuide={(file) => (file ? openGuide(file) : setPage("guides"))}
               onBrowse={(database) => (database ? browse(database) : setPage("browse"))}
             />
@@ -676,7 +685,7 @@ export function App() {
         )}
         {session && page === "logs" && (
           <div className="page">
-            <Logs client={session.client} canReadServer={perms.isAdmin()} onQuery={openQuery} />
+            <Logs client={session.client} canReadServer={perms.isAdmin()} onQuery={openQuery} atMetrics={atMetrics} />
           </div>
         )}
         {read && (

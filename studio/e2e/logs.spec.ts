@@ -112,6 +112,9 @@ test("shows the server's metrics to administrators", async ({ page }) => {
   const summary = page.getByLabel("Summary");
   await expect(summary).toContainText(/Urdr \d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?, up/);
   await expect(summary).toContainText(/\d+ open now/);
+  // The server's health (protocol 1.20): both folders are on one disk here.
+  await expect(summary).toContainText(/Free disk space[\d.]+ [kMGT]Bof [\d.]+ [kMGT]B, for databases and backups/);
+  if (process.platform === "linux") await expect(summary).toContainText(/Memory[\d.]+ [kMG]B/);
   const kinds = page.getByRole("table", { name: "Requests by kind" }).getByRole("row");
   await expect(kinds.filter({ hasText: "Run query" })).toBeVisible();
   await expect(kinds.filter({ hasText: "Log in" })).toBeVisible();

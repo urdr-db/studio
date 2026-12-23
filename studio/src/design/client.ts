@@ -665,7 +665,9 @@ class DesignServer {
         { status: 404, count: 3 },
       ],
       http: { count: 224, totalMs: 1830, buckets: [150, 60, 13, 1] },
-      databases: [...this.docs].map(([database, d]) => ({ database, bytes: 65_536 + [...d.values()].reduce((s, x) => s + x.text.length * 12, 0) })),
+      databases: [...this.docs].map(([database, d]) => ({ database, bytes: 65_536 + [...d.values()].reduce((s, x) => s + x.text.length * 12, 0), logBytes: 16_384, writable: true })),
+      disks: ["databases", "backups"].map((folder) => ({ folder, freeBytes: 182e9, sizeBytes: 500e9 })),
+      memoryBytes: 312e6,
     };
   }
 

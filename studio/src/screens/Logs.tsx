@@ -15,6 +15,8 @@ export interface LogsProps {
   /** Whether the user may read the server's log: administrators only. */
   canReadServer: boolean;
   onQuery(text: string, context: DocumentRef | null): void;
+  /** Opens at the metrics, for an administrator. */
+  atMetrics?: boolean;
 }
 
 export const formatTime = (d: Date) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -36,9 +38,9 @@ export function entryText(e: RequestEntry | ServerRow): string {
   return [e.at.toISOString(), ...who, e.action, e.detail, took(e.ms), result].filter(Boolean).join("\t");
 }
 
-export function Logs({ client, canReadServer, onQuery }: LogsProps) {
+export function Logs({ client, canReadServer, onQuery, atMetrics }: LogsProps) {
   const [own, setOwn] = useState(requests);
-  const [source, setSource] = useState<"studio" | "server" | "metrics">("studio");
+  const [source, setSource] = useState<"studio" | "server" | "metrics">(atMetrics ? "metrics" : "studio");
   const [errorsOnly, setErrorsOnly] = useState(false);
   const contextMenu = useContextMenu();
   useEffect(() => onRequests(setOwn), []);
