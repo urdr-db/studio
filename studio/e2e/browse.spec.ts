@@ -177,7 +177,7 @@ test("a reader sees no actions they may not take", async ({ page }) => {
   // Read only: no upload, new collection, drop or delete.
   await tree(page).getByRole("button", { name: "shelf" }).click();
   await expect(page.getByRole("button", { name: "New collection" })).toHaveCount(0);
-  await expect((await more(listing(page))).filter({ hasText: /^(Drop|New|Upload|Back up|Compact)/ })).toHaveCount(0);
+  await expect((await more(listing(page))).filter({ hasText: /^(Drop|New|Upload|Back up|Compact|Check indexes)/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("row", { name: /open Collection/ }).click();
   await expect(page.getByRole("button", { name: /^Upload/ })).toHaveCount(0);

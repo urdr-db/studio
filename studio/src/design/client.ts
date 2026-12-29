@@ -61,7 +61,7 @@ class DesignServer {
   /** As the real client's handshake: what the server is and speaks. */
   readonly welcome = {
     serverVersion: "design stand-in",
-    version: { major: 1, minor: 17 },
+    version: { major: 1, minor: 21 },
     languages: ["XQUERY31", "XPATH31", "XQUF30", "XSLT30"],
     authMechanisms: [],
     maxFrameSize: 0,
@@ -207,6 +207,17 @@ class DesignServer {
     this.db(name);
     this.record("CompactDatabase", { database: name });
     return { bytesBefore: 6_590_104n, bytesAfter: 4_102_656n };
+  }
+
+  async checkIndexes(name: string, options: { signal?: AbortSignal } = {}): ReturnType<Client["checkIndexes"]> {
+    await wait(1_200);
+    if (options.signal?.aborted) throw new Error("cancelled");
+    const documents = this.db(name).size;
+    this.record("CheckIndexes", { database: name });
+    // The letters show how a problem looks.
+    const problems: Awaited<ReturnType<Client["checkIndexes"]>>["problems"] =
+      name === "letters" ? [{ kind: "fulltext", index: "text", collection: "1750", document: "gessner-to-haller.xml", expected: 312, stored: 311, detail: "" }] : [];
+    return { documents, entries: documents * 184, problems, problemCount: problems.length, waiting: [], waitingCount: 0, elapsedMicros: 1_200_000 };
   }
 
   async createCollection(database: string, path: string): Promise<void> {

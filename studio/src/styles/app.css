@@ -4328,6 +4328,12 @@ textarea.input.mono {
   width: min(720px, calc(100vw - 32px));
 }
 
+/* The problems an index check found, in its dialog. */
+.index-problems {
+  max-height: 40vh;
+  padding: 0;
+}
+
 .check-summary {
   display: flex;
   align-items: center;
