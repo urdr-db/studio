@@ -51,6 +51,7 @@ test("a document's right-click menu lists its actions, and Delete asks first", a
     "New collection…",
     "Back up",
     "Compact…",
+    "Check indexes…",
     "Add to project…",
     /^Copy path/,
     "Copy as collection()",

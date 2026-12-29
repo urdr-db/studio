@@ -89,6 +89,7 @@ const DESCRIBE: Record<string, (...a: never[]) => [string, string]> = {
   createDatabase: (d: string) => ["Create database", d],
   dropDatabase: (d: string) => ["Drop database", d],
   compactDatabase: (d: string) => ["Compact database", d],
+  checkIndexes: (d: string) => ["Check indexes", d],
   backupDatabase: (d: string) => ["Back up database", d],
   createCollection: (d: string, p: string) => ["Create collection", path(d, p)],
   dropCollection: (d: string, p: string) => ["Drop collection", path(d, p)],
@@ -197,7 +198,8 @@ export function logged(client: Client): Client {
           end({ outcome: "ok" });
           return r;
         } catch (e) {
-          end(failure(e));
+          // A stopped index check: its options are the last argument.
+          end(failure(e, prop === "checkIndexes" ? (args[1] as { signal?: AbortSignal } | undefined)?.signal : undefined));
           throw e;
         }
       };

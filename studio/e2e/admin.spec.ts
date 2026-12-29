@@ -123,7 +123,7 @@ test("manages users, roles and grants, which then apply", async ({ page, browser
   await as.getByRole("button", { name: "Browse", exact: true }).click();
   await as.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "drafts" }).click();
   await as.getByRole("region", { name: "Collection" }).getByRole("button", { name: "More" }).click();
-  await expect(as.getByRole("menuitem").filter({ hasText: /^(Compact|Back up|Drop database)/ })).toHaveCount(0);
+  await expect(as.getByRole("menuitem").filter({ hasText: /^(Compact|Check indexes|Back up|Drop database)/ })).toHaveCount(0);
   await as.keyboard.press("Escape");
   await as.getByRole("row", { name: /1750 Collection/ }).click();
   await expect(as.getByRole("button", { name: "Upload", exact: true })).toBeVisible();
@@ -173,6 +173,13 @@ test("backs up, compacts, restores and deletes backups", async ({ page, browser 
   await page.getByRole("menuitem", { name: "Compact…" }).click();
   await dialog(page).getByRole("button", { name: "Compact" }).click();
   await expect(page.getByText(/^Compacted archive: .* → /)).toBeVisible();
+  // The indexes, compared with the documents.
+  await more.click();
+  await page.getByRole("menuitem", { name: "Check indexes…" }).click();
+  await dialog(page).getByRole("button", { name: "Check", exact: true }).click();
+  await expect(dialog(page).getByRole("status")).toHaveText(/^No problems\. Checked 1 document and \d+ index entr(y|ies) in \d+\.\d s\.$/);
+  await expect(dialog(page).getByRole("button", { name: "Check again" })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Close" }).last().click();
 
   // A manager of the database sees its backups and may make one, but may
   // not restore or delete (§4c).

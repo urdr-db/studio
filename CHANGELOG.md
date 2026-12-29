@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Anyone who manages a database can check its indexes: **Check indexes** in the database's menu in Browse compares every index with the documents and lists what does not match, without changing anything. A check can be stopped. It needs database 0.7.0 or later (protocol 1.21); with an older server the menu does not offer it (#18).
+- The TypeScript client, the schema validator and the user guide are those of database 0.7.0.
+- Desktop app: field-offset 0.3.8, because 0.3.6 was withdrawn from crates.io.
+- `docs/compatibility.md`: Studio 0.8.0 works with database 0.5.2 and later.
+
 ## 0.7.0
 
 - Administrators see the server's health. Logs > Metrics shows the free disk space, the memory in use, the size of each database's log and which databases take no changes. Home warns when a disk has less than a tenth free or a database takes no changes. This needs database 0.6.0 or later (protocol 1.20); with an older server Studio shows what it did before.

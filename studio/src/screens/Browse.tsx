@@ -18,6 +18,7 @@ import { Icon } from "../components/Icon";
 import { HeadButton, PanelHead } from "../components/PanelHead";
 import { MoreButton, useContextMenu, type MenuEntry } from "../components/Menu";
 import { Splitter } from "../components/Splitter";
+import { canCheckIndexes, IndexCheck } from "./IndexCheck";
 import { SchemaCheck, type CheckTarget } from "./SchemaCheck";
 import { EDIT_LIMIT } from "../editor/documentEditor";
 import { highlightedBlocks } from "../editor/highlight";
@@ -100,6 +101,7 @@ type Modal =
   | { kind: "drop"; place: Place }
   | { kind: "delete"; ref: DocumentRef }
   | { kind: "compact"; database: string }
+  | { kind: "check-indexes"; database: string }
   | { kind: "defer"; place: Place }
   | { kind: "add-to-project"; place: Bookmark }
   | undefined;
@@ -545,7 +547,7 @@ export function Browse({ client, perms, onQuery, onContext, onEdit, onTransform,
   const placeItems = (p: Place, bar = false): (MenuEntry | false)[] => {
     const canWrite = p.path ? perms.canWrite(p.database, p.path) : perms.canManage(p.database);
     const manage = perms.canManage(p.database);
-    // Backing up and compacting are Manage's; dropping stays in both.
+    // Backing up, compacting and checking indexes are Manage's; dropping stays in both.
     const administer = manageMode && manage;
     return [
       !bar && { label: "Open", onSelect: () => void show(p) },
@@ -562,6 +564,7 @@ export function Browse({ client, perms, onQuery, onContext, onEdit, onTransform,
       !!p.path && perms.canWrite(p.database, p.path) && { label: "Defer value index for an import…", onSelect: () => setModal({ kind: "defer", place: p }) },
       !p.path && administer && { label: "Back up", onSelect: () => void show(p).then(() => backUp(p.database)) },
       !p.path && administer && { label: "Compact…", onSelect: () => setModal({ kind: "compact", database: p.database }) },
+      !p.path && administer && canCheckIndexes(client) && { label: "Check indexes…", onSelect: () => setModal({ kind: "check-indexes", database: p.database }) },
       "-",
       !!project && { label: `Add to ${project.name}`, onSelect: () => void bookmark(placeBookmark(p)) },
       { label: project ? "Add to another project…" : "Add to project…", onSelect: () => setModal({ kind: "add-to-project", place: placeBookmark(p) }) },
@@ -939,6 +942,7 @@ export function Browse({ client, perms, onQuery, onContext, onEdit, onTransform,
           Compact <b>{modal.database}</b>? It is copied, packed, into fresh files, which needs free disk space while it runs. Writes to it wait until it finishes.
         </ConfirmDialog>
       )}
+      {modal?.kind === "check-indexes" && <IndexCheck client={client} database={modal.database} onClose={() => setModal(undefined)} />}
       {modal?.kind === "defer" && (
         <ConfirmDialog
           title="Defer the value index"
