@@ -24,6 +24,7 @@
 - A previewed page with scripts says that they are off, and **Allow scripts in this preview** runs them, for that preview until it is closed. They can't reach Studio or the login. Not in the desktop app.
 - **Save as RELAX NG…** in the menu of a TEI ODD saves the schema it compiles to.
 - XQuery: the functions and variables of imported modules are suggested, and so are the functions of `file:`.
+- A dialog no longer takes the cursor back to its first field while you are in another one, or from the editor as it closes.
 - Home says what is in every database, not only in the first fifty.
 - XQuery: `doc("…/")` suggests a collection's documents also right after `collection("…/")` named the same collection.
 - Stylesheets of a project: **Schemas…** in the tab's menu picks the project's own schema (RELAX NG, XSD or ODD) for a namespace, in place of the TEI and HTML that come with Studio, for suggestions, hovers and checks of names.

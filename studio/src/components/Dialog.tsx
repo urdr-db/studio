@@ -18,9 +18,11 @@ export function Dialog({ title, lead, children, onClose, wide, size, held }: { t
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !held && onClose();
     window.addEventListener("keydown", onKey);
-    box.current?.querySelector<HTMLElement>("input, button.primary, button.danger")?.focus();
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, held]);
+  // Only as it opens: later it would take the focus from the field being
+  // typed in, or from the editor as the dialog closes.
+  useEffect(() => box.current?.querySelector<HTMLElement>("input, button.primary, button.danger")?.focus(), []);
   // On the page's body, so that its glass blurs what is behind it.
   return createPortal(
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !held && onClose()}>
