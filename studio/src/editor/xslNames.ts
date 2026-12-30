@@ -22,9 +22,14 @@ import { withGhost } from "./complete";
 import type { Fix } from "./fixes";
 import { shippedOutline } from "./offlineCheck";
 import { shippedFile } from "./odd";
-import { readDocs } from "./schemaDocs";
+import { ownSchema, type OwnSchemas } from "./ownSchemas";
+import { readDocs, type SchemaDocs } from "./schemaDocs";
 import { SCHEMAS_SCHEME } from "./xslComplete";
 import { FUNCTIONS, functionCompletion, PREFIXES } from "./xqueryComplete";
+
+/** A stylesheet tab's address, what reads its modules, and its project's
+ * own schemas; undefined for other documents. */
+export type StylesheetTab = () => { uri: string; read: ModuleReader; own?: () => Promise<OwnSchemas | undefined> } | undefined;
 
 /** The engine's functions, as the extension's code takes them. */
 export const BUILTINS: readonly Builtin[] = FUNCTIONS.map((f) => ({
@@ -64,6 +69,17 @@ const element = (e: ClientElement): Outline["elements"][number] => ({
   anyAttributes: e.anyAttributes,
 });
 
+const indexOf = (elements: readonly ClientElement[], docs: SchemaDocs) => new Index(normalizeOutline({ elements: elements.map(element) }), docs);
+
+/** The project's own schemas as indexes, one for each time one is read. */
+const ownIndexes = new WeakMap<object, Index>();
+async function ownIndex(project: string, path: string): Promise<Index> {
+  const s = await ownSchema(project, path);
+  let index = ownIndexes.get(s);
+  if (!index) ownIndexes.set(s, (index = indexOf(s.outline.elements, s.docs)));
+  return index;
+}
+
 /** The schemas that ship with Studio, by file, each read once; a miss is
  * tried again next time. */
 const indexes = new Map<string, Promise<Index>>();
@@ -71,7 +87,7 @@ function shippedIndex(file: string): Promise<Index> {
   let p = indexes.get(file);
   if (!p) {
     p = Promise.all([shippedOutline(file), shippedFile(`schemas/${file}`)]).then(
-      ([outline, text]) => new Index(normalizeOutline({ elements: outline.elements.map(element) }), readDocs(text ? [text] : [])),
+      ([outline, text]) => indexOf(outline.elements, readDocs(text ? [text] : [])),
     );
     p.catch(() => indexes.delete(file));
     indexes.set(file, p);
@@ -80,15 +96,19 @@ function shippedIndex(file: string): Promise<Index> {
 }
 
 /** The schemas of the documents a stylesheet reads, for the namespaces its
- * XPath can name elements in: TEI and XHTML ship with Studio. One that
- * can't be read is left out, and nothing is said of its names. */
-export async function inputsOf(namespaces: Iterable<string>): Promise<Inputs> {
-  const read = await Promise.all(
-    inputSchemas(namespaces, {}, (file) => SCHEMAS_SCHEME + file).map(async (s) => {
+ * XPath can name elements in: the project's `own`, else TEI's and XHTML's
+ * that ship with Studio. One that can't be read is left out, and nothing
+ * is said of its names. */
+export async function inputsOf(namespaces: Iterable<string>, own?: OwnSchemas): Promise<Inputs> {
+  const mine = Object.entries(own?.schemas ?? {});
+  const rest = [...namespaces].filter((ns) => !own?.schemas[ns]);
+  const read = await Promise.all([
+    ...inputSchemas(rest, {}, (file) => SCHEMAS_SCHEME + file).map(async (s) => {
       const index = await shippedIndex(s.hint.uri.slice(SCHEMAS_SCHEME.length)).catch(() => undefined);
       return [s.namespace, index] as const;
     }),
-  );
+    ...mine.map(async ([ns, path]) => [ns, await ownIndex(own!.project, path).catch(() => undefined)] as const),
+  ]);
   return new Map(read.flatMap(([ns, index]) => (index ? [[ns, index] as const] : [])));
 }
 
@@ -113,8 +133,9 @@ const FIXED = 50;
 /** What is wrong with the names of the stylesheet `text` at `uri`.
  * `stylesheets` lists those that may include or import it, or undefined
  * when they can't all be known: a name one of them declares is no
- * mistake, so then nothing is said of undeclared names. */
-export async function checkNames(uri: string, text: string, read: ModuleReader, stylesheets: () => Promise<string[] | undefined>): Promise<NameProblem[]> {
+ * mistake, so then nothing is said of undeclared names. `own` are the
+ * project's own schemas, if any. */
+export async function checkNames(uri: string, text: string, read: ModuleReader, stylesheets: () => Promise<string[] | undefined>, own?: OwnSchemas): Promise<NameProblem[]> {
   const modules = await load(uri, text, read, parse);
   const here = modules[0]!;
   let including: Promise<Array<() => Promise<Loaded[]>> | undefined> | undefined;
@@ -127,7 +148,7 @@ export async function checkNames(uri: string, text: string, read: ModuleReader, 
   const excused = (await undefinedNames(modules, BUILTINS)).filter((p) => !left.has(`${p.code} ${p.start}`));
 
   const named = new Set(nameTests(here).flatMap((t) => [t.name, ...(Array.isArray(t.parents) ? t.parents : [])].map((n) => n[0])));
-  const inXPath = unknownNames(modules, await inputsOf(named)).map((p): LintProblem => ({ ...p, code: "unknown-name" }));
+  const inXPath = unknownNames(modules, await inputsOf(named, own)).map((p): LintProblem => ({ ...p, code: "unknown-name" }));
 
   const out: NameProblem[] = [];
   for (const p of [...undeclared, ...inXPath, ...unusedNames(here)]) {
@@ -169,7 +190,7 @@ function completionOf(s: QuerySuggestion): Completion {
  * also from the modules it includes or imports, functions, and the
  * elements and attributes of the documents it reads. Nothing elsewhere,
  * where the document tab's own source suggests. */
-export function xpathCompletions(stylesheet: () => { uri: string; read: ModuleReader } | undefined): CompletionSource {
+export function xpathCompletions(stylesheet: StylesheetTab): CompletionSource {
   return async (ctx) => {
     const text = ctx.state.doc.toString();
     const tab = stylesheet();
@@ -179,7 +200,7 @@ export function xpathCompletions(stylesheet: () => { uri: string; read: ModuleRe
     // As one types: after a letter, or where a name must follow.
     if (!ctx.explicit && !word && !/[$/@]$/.test(before)) return null;
     const modules = await load(tab.uri, text, tab.read, parse);
-    const inputs = await inputsOf(readNamespaces(modules[0]!));
+    const inputs = await inputsOf(readNamespaces(modules[0]!), await tab.own?.());
     if (ctx.aborted) return null;
     const found = suggestXslt(modules, ctx.pos, undefined, BUILTINS, [], undefined, inputs).flatMap((s) => (s.kind === "query" ? [s.suggestion] : []));
     if (!found.length) return null;

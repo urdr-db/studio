@@ -573,7 +573,7 @@ test("keeps a project in a folder on disk, and asks before overwriting what chan
   await expect(page.locator(".projects-page .notice")).toHaveText("Letters is now kept in the folder letters on disk.");
   await expect(cards(page).getByRole("listitem", { name: "Letters" })).toContainText("folder letters");
   expect(await onDisk(page, "letters/count.xq")).toBe("count(//letter)");
-  expect(JSON.parse((await onDisk(page, "letters/.urdr-project.json"))!)).toMatchObject({ name: "Letters", icon: "letter" });
+  expect(JSON.parse((await onDisk(page, "letters/.urdr-studio.json"))!)).toMatchObject({ name: "Letters", icon: "letter" });
 
   // Editing writes the file on disk.
   await cards(page).getByRole("button", { name: "Open Letters" }).click();
@@ -727,10 +727,10 @@ test("creates, renames and deletes files and folders in a folder on disk", async
   expect(await onDisk(page, "edition/.git/HEAD")).toBe("ref: refs/heads/main");
 });
 
-/** A folder's `.urdr-project.json`, or undefined while it is not written. */
+/** A folder's `.urdr-studio.json`, or undefined while it is not written. */
 async function manifestOn(page: Page, folder: string): Promise<{ name?: string; bookmarks?: unknown[] } | undefined> {
   try {
-    return JSON.parse((await onDisk(page, `${folder}/.urdr-project.json`))!) as { name?: string; bookmarks?: unknown[] };
+    return JSON.parse((await onDisk(page, `${folder}/.urdr-studio.json`))!) as { name?: string; bookmarks?: unknown[] };
   } catch {
     return undefined;
   }
@@ -791,7 +791,7 @@ test("renames a folder project from the workbench, and adds databases to project
 // changed files with one click, each checked against the version its
 // last publish left; what changed in the database meanwhile is listed as
 // a conflict and left alone unless the user replaces it. The mapping is
-// kept in the folder's .urdr-project.json, so it survives export, import
+// kept in the folder's .urdr-studio.json, so it survives export, import
 // and opening the folder again.
 test("publishes a project folder to a collection, listing changes first and leaving conflicts alone", async ({ page }) => {
   const c = await connectClient({
@@ -830,7 +830,7 @@ test("publishes a project folder to a collection, listing changes first and leav
   expect(await stored("modules/util.xqm")).toContain("u:hi");
   expect((await c.retrieve("pubs", "modules/util.xqm")).kind).toBe("binary");
   await expect(tree(page).getByRole("button", { name: "lib" }).getByLabel("Published to a collection")).toBeVisible();
-  const manifest = JSON.parse((await onDisk(page, "modlib/.urdr-project.json"))!);
+  const manifest = JSON.parse((await onDisk(page, "modlib/.urdr-studio.json"))!);
   expect(manifest.publish).toMatchObject([{ folder: "lib", database: "pubs", collection: "modules" }]);
   expect(Object.keys(manifest.publish[0].published).sort()).toEqual(["data.xml", "util.xqm"]);
 
@@ -919,7 +919,100 @@ test("publishes a project folder to a collection, listing changes first and leav
   await tree(page).getByRole("button", { name: "modules" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Stop publishing" }).click();
   await expect(tree(page).getByRole("button", { name: "modules" }).getByLabel("Published to a collection")).toHaveCount(0);
-  expect(JSON.parse((await onDisk(page, "modlib/.urdr-project.json"))!).publish).toMatchObject([{ folder: "", collection: "app" }]);
+  expect(JSON.parse((await onDisk(page, "modlib/.urdr-studio.json"))!).publish).toMatchObject([{ folder: "", collection: "app" }]);
   expect(await stored("modules/extra.xqm")).toContain("x:one");
   c.close();
+});
+
+// A stylesheet's own schemas and its run settings are the project's, in
+// the folder's .urdr-studio.json; one with the file's name from before
+// 0.9, .urdr-project.json, is read, and replaced at the first change.
+test("keeps a project's own stylesheet schemas and run settings in its settings file", async ({ page }) => {
+  await stubFolderPicker(page);
+  await login(page);
+  const tab = (name: string) => page.getByRole("tablist", { name: "Queries" }).getByRole("tab", { name });
+  const problems = page.getByRole("region", { name: "Results" }).locator(".message.problem");
+  const settings = async () => JSON.parse((await onDisk(page, "sheets/.urdr-studio.json"))!) as { name?: string; xslt?: unknown };
+  await onDisk(page, "sheets/.urdr-project.json", JSON.stringify({ urdrProject: 1, name: "Letters to print", icon: "letter" }));
+  await onDisk(
+    page,
+    "sheets/letters.rng",
+    `<grammar xmlns="http://relaxng.org/ns/structure/1.0" ns="urn:letters"><start><element name="letter"><oneOrMore><element name="sender"><text/></element></oneOrMore></element></start></grammar>`,
+  );
+  await onDisk(page, "sheets/broken.rng", "<grammar");
+  await onDisk(page, "sheets/one.xml", `<letter xmlns="urn:letters"><sender>Gessner</sender></letter>`);
+  await onDisk(
+    page,
+    "sheets/print.xsl",
+    `<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:l="urn:letters" exclude-result-prefixes="l"><xsl:param name="title"/><xsl:template match="/"><p><xsl:value-of select="$title, l:letter/l:sendr"/></p></xsl:template></xsl:stylesheet>`,
+  );
+  await rail(page, "Projects").click();
+  await page.evaluate(() => ((window as unknown as { nextFolder: string }).nextFolder = "sheets"));
+  await page.getByRole("button", { name: "Open folder…" }).click();
+  await expect(panel(page).getByRole("button", { name: "Project Letters to print" })).toBeVisible();
+  await tree(page).getByRole("button", { name: "one.xml" }).click();
+  await tree(page).getByRole("button", { name: "print.xsl" }).click();
+
+  // No schema knows urn:letters, so nothing is said of l:sendr.
+  await page.getByRole("button", { name: /^Problems/ }).click();
+  await expect(problems).toHaveCount(0);
+  const pick = async (file: string) => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Schemas…" }).click();
+    await dialog(page).getByRole("combobox", { name: "urn:letters" }).click();
+    await page.getByRole("option", { name: file }).click();
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+  };
+  // A schema that can't be read is refused, with the reason.
+  await pick("broken.rng");
+  await expect(dialog(page).getByRole("alert")).toContainText("broken.rng can't be used");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await pick("letters.rng");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(problems.filter({ hasText: "Did you mean l:sender?" })).toHaveCount(1, { timeout: 15_000 });
+  expect(await settings()).toMatchObject({ name: "Letters to print", xslt: { schemas: { "urn:letters": "letters.rng" } } });
+  await expect(onDisk(page, "sheets/.urdr-project.json")).rejects.toThrow();
+
+  // Its source and parameters are kept as they are set.
+  await page.getByRole("button", { name: /^Source/ }).click();
+  await page.getByRole("form", { name: "Source document" }).getByRole("group", { name: "Open tabs" }).getByRole("button", { name: /one\.xml/ }).click();
+  await page.getByRole("button", { name: /^Parameters/ }).click();
+  const form = page.getByRole("form", { name: "Stylesheet parameters" });
+  await form.getByRole("textbox", { name: "Parameters" }).fill("title = Letters");
+  await form.getByRole("button", { name: "Apply" }).click();
+  const run = { parameters: "title = Letters", source: { file: "one.xml" } };
+  await expect.poll(async () => (await settings()).xslt).toEqual({ schemas: { "urn:letters": "letters.rng" }, runs: { "print.xsl": run } });
+
+  // Both tabs closed, the stylesheet comes back as it was, with its source.
+  for (const name of ["print.xsl", "one.xml"]) {
+    await tab(name).click({ button: "middle" });
+    await expect(tab(name)).toHaveCount(0);
+  }
+  await tree(page).getByRole("button", { name: "print.xsl" }).click();
+  await expect(page.getByRole("button", { name: /^Source tab one\.xml/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Parameters 1 set/ })).toBeVisible();
+  await expect(tab("print.xsl")).toHaveAttribute("aria-selected", "true");
+
+  // Files that are renamed keep their part.
+  await tree(page).getByRole("button", { name: "letters.rng" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await dialog(page).getByLabel("Name").fill("mail.rng");
+  await dialog(page).getByRole("button", { name: "Rename" }).click();
+  await expect.poll(async () => (await settings()).xslt).toEqual({ schemas: { "urn:letters": "mail.rng" }, runs: { "print.xsl": run } });
+
+  // An archive carries them to another project.
+  await rail(page, "Projects").click();
+  const download = page.waitForEvent("download");
+  await cards(page).getByRole("button", { name: "Export Letters to print" }).click();
+  const saved = test.info().outputPath("sheets.zip");
+  await (await download).saveAs(saved);
+  await cards(page).getByRole("button", { name: "Delete Letters to print" }).click();
+  await dialog(page).getByRole("button", { name: "Delete project" }).click();
+  await page.getByLabel("Project archive to import").setInputFiles(saved);
+  await cards(page).getByRole("button", { name: "Open Letters to print" }).click();
+  await tree(page).getByRole("button", { name: "print.xsl" }).click();
+  await expect(page.getByRole("button", { name: /^Source tab one\.xml/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Parameters 1 set/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Problems/ }).click();
+  await expect(problems.filter({ hasText: "Did you mean l:sender?" })).toHaveCount(1, { timeout: 15_000 });
 });

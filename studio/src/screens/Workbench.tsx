@@ -32,6 +32,7 @@
 import { checkOffline, find, outlineOffline, PROJECT_SCHEME, staticCheck, stylesheetOutlineOffline, VALIDATOR_BUILT, type StaticProblem } from "../editor/offlineCheck";
 import { outputSchemas } from "../editor/xslComplete";
 import { checkNames, type NameProblem } from "../editor/xslNames";
+import { ownSchema, type OwnSchemas } from "../editor/ownSchemas";
 import { renamable, renameChanges } from "../editor/xslRename";
 import { readDocs, type SchemaDocs } from "../editor/schemaDocs";
 import { compileOdd, onOddCompile } from "../editor/odd";
@@ -43,6 +44,7 @@ import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { UrdrError, type Client, type DocumentRef, type OutputMethod, type QueryOptions, type ResultItem, type SchemaOutline, type SourceSpan, type Transaction, type TransformOptions } from "@urdr/client";
 import { ConfirmDialog, Dialog, NameDialog } from "../components/Dialog";
+import { StylesheetSchemasDialog } from "../components/StylesheetSchemas";
 import { ChangedOnDiskError, FolderAccessError } from "../lib/folderStore";
 import { iconFor, SaveToProjectDialog, useProjectTree } from "../components/Projects";
 import { KindIcon, kindInfo } from "../components/NewKind";
@@ -64,7 +66,7 @@ import { highlighted, highlightedBlocks, type CodeKind } from "../editor/highlig
 import { below, useDismiss } from "../lib/dismiss";
 import { editorSize, EXPLORER, explorerName, useStoredSize } from "../lib/layout";
 import { clearHistory, finishRun, historyRuns, KEEP_UNSAVED, loadHistory, loadTabs, onHistory, pushHistory, removeHistory, saveTabs, type Run as PastRun, type StoredDocument, type StoredTab } from "../lib/storage";
-import { badName, createFile, fileKind, getProject, listEntries, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, readBytes, readFile, updateProject, within, writeFile, type FileRef, type Project } from "../lib/projects";
+import { badName, changeXslt, createFile, fileKind, getProject, listEntries, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, readBytes, readFile, updateProject, within, writeFile, xsltSettings, type FileRef, type Project, type StylesheetRun } from "../lib/projects";
 import { withFiles } from "../lib/previewFiles";
 import { tabName } from "../lib/tabname";
 import { textActions } from "../lib/editmenu";
@@ -931,6 +933,18 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     }
   };
 
+  /** Adds a tab behind the shown one, whose text is still to be read; a
+   * file's is read when it is not a stylesheet. */
+  const addBehind = (document: StoredTab["document"], file: FileRef | undefined, stylesheet?: true): number => {
+    const id = Math.max(0, ...tabsRef.current.map((t) => t.id)) + 1;
+    states.current.set(id, docState(id, ""));
+    const tab: Tab = { id, title: basename(document?.path ?? file!.path), named: true, stylesheet, document, file, context: null, output: "auto", timeoutMs: 0, run: IDLE, explained: UNEXPLAINED, view: stylesheet ? "results" : "problems", messages: [], loading: "loading" };
+    tabsRef.current = [...tabsRef.current, tab];
+    setTabs((all) => [...all, tab]);
+    if (file && !stylesheet) void loadFile(id, file);
+    return id;
+  };
+
   // Project files kept from the last visit are read again.
   useEffect(() => {
     for (const t of tabs) if (t.file) void loadFile(t.id, t.file);
@@ -946,6 +960,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   const [onDisk, setOnDisk] = useState<number>();
   /** The tab being saved to the open project as a new file. */
   const [savingTo, setSavingTo] = useState<number>();
+  /** The stylesheet tab whose project's schemas are being chosen. */
+  const [schemasFor, setSchemasFor] = useState<number>();
   const paused = useRef(new Set<number>());
   const writeNow = (id: number) => {
     window.clearTimeout(writes.current.get(id));
@@ -1034,8 +1050,85 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     setTabs((all) => [...all, tab]);
     setActiveId(id);
     setEditorState(states.current.get(id)!);
-    void loadFile(id, ref);
+    void openText(id, ref);
   };
+
+  /** How each stylesheet tab's file is known to be run, as JSON, so that a
+   * change of it is told from what was read. */
+  const knownRuns = useRef(new Map<number, string>());
+  /** Reads a newly opened file, with the settings its project has kept for
+   * running it, if it is a stylesheet. */
+  const openText = async (id: number, ref: FileRef) => {
+    if (fileKind(ref.path) === "xslt") await restoreRun(id, ref).catch(() => {});
+    await loadFile(id, ref);
+  };
+  const restoreRun = async (id: number, ref: FileRef) => {
+    const run = (await xsltSettings(ref.project)).runs[ref.path];
+    if (!run) return;
+    const { source } = run;
+    let sourceTab: number | undefined;
+    if (source && "file" in source) {
+      const from = { project: ref.project, path: source.file };
+      sourceTab = tabsRef.current.find((t) => t.file && sameFile(t.file, from))?.id;
+      if (sourceTab === undefined && (await readFile(from).catch(() => undefined))) sourceTab = addBehind(undefined, from);
+    }
+    patch(id, (t) => ({
+      parameters: run.parameters,
+      initialTemplate: run.initialTemplate,
+      initialMode: run.initialMode,
+      assertions: run.assertions,
+      // A preview of a document has its source already.
+      ...(t.sourceTab === undefined ? { sourceTab, context: source && "database" in source ? source : null } : {}),
+    }));
+  };
+  // A stylesheet's parameters, source and start are kept in its project as
+  // they change, and come back when it is opened (Martin's choice).
+  useEffect(() => {
+    for (const id of knownRuns.current.keys()) if (!tabs.some((t) => t.id === id)) knownRuns.current.delete(id);
+    for (const t of tabs) {
+      if (!t.stylesheet) continue;
+      if (t.loading) {
+        // A tab may take the number of one that was closed.
+        knownRuns.current.delete(t.id);
+        continue;
+      }
+      if (!t.file) {
+        // Kept once it is saved to a project.
+        knownRuns.current.set(t.id, "{}");
+        continue;
+      }
+      const before = knownRuns.current.get(t.id);
+      const from = t.sourceTab === undefined ? undefined : tabs.find((x) => x.id === t.sourceTab);
+      const source: StylesheetRun["source"] =
+        t.sourceTab !== undefined && !from
+          ? // The source's tab was closed: it stays the source for next time.
+            (JSON.parse(before ?? "{}") as StylesheetRun).source
+          : from?.file && from.file.project === t.file.project
+          ? { file: from.file.path }
+          : from?.document
+            ? { database: from.document.database, path: from.document.path }
+            : t.context
+              ? { database: t.context.database, path: t.context.path }
+              : undefined;
+      const run: StylesheetRun = {
+        ...(t.parameters?.trim() ? { parameters: t.parameters } : {}),
+        ...(t.initialTemplate ? { initialTemplate: t.initialTemplate } : {}),
+        ...(t.initialMode ? { initialMode: t.initialMode } : {}),
+        ...(t.assertions ? { assertions: true } : {}),
+        ...(source ? { source } : {}),
+      };
+      const now = JSON.stringify(run);
+      if (before === now) continue;
+      knownRuns.current.set(t.id, now);
+      // What it was opened with is no change.
+      if (before === undefined) continue;
+      const { project: id, path } = t.file;
+      changeXslt(id, (s) => {
+        const { [path]: _, ...runs } = s.runs;
+        return { ...s, runs: now === "{}" ? runs : { ...runs, [path]: run } };
+      }).catch((e: unknown) => onStatus(`Its run settings are not kept: ${e instanceof Error ? e.message : String(e)}`));
+    }
+  }, [tabs, onStatus]);
 
   /** Tabs follow a file or folder that moved in its project; changes not
    * written yet go to the new place. A file renamed to another kind, as a
@@ -1735,7 +1828,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       // Its names, of which the compile says little: it stops at the first
       // error, and meets unknown variables and functions only in a run.
       if (tab?.stylesheet) {
-        const found = await checkNames(moduleUri(tab), text, stylesheetReader(tab), () => stylesheetsNear(tab)).catch(() => []);
+        const found = await checkNames(moduleUri(tab), text, stylesheetReader(tab), () => stylesheetsNear(tab), await ownSchemas(tab)).catch(() => []);
         const names = found.map((n) => ({ n, p: stylesheetProblem(text, { ...n, line: 0, column: 0 }) }));
         // The compile's own word for the same mistake is enough: it gets
         // the fixes. It goes when a stylesheet that includes this one
@@ -1766,7 +1859,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     },
     stylesheet: (id) => {
       const tab = tabsRef.current.find((t) => t.id === id);
-      return tab?.stylesheet ? { uri: moduleUri(tab), read: stylesheetReader(tab) } : undefined;
+      return tab?.stylesheet ? { uri: moduleUri(tab), read: stylesheetReader(tab), own: () => ownSchemas(tab) } : undefined;
     },
     checkReferences: (id) => !tabs.find((t) => t.id === id)?.stylesheet,
     outline: (id) => {
@@ -1817,10 +1910,24 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   }
 
   /** Asks for a stylesheet tab's outline: the XSLT schema's and that of
-   * what it writes, both shipped with Studio, made in the browser. */
+   * what it writes, shipped with Studio or the project's own, made in the
+   * browser. */
   function outlineStylesheet(id: number, text: string) {
-    if (!VALIDATOR_BUILT) return;
-    refreshOutline(id, ["xslt", ...outputSchemas(text).map((s) => `${s.file} ${s.as ?? s.namespace}`)].join("\n"), () => stylesheetOutlineOffline(text));
+    const tab = tabsRef.current.find((t) => t.id === id);
+    if (!VALIDATOR_BUILT || !tab) return;
+    void ownSchemas(tab).then((own) => {
+      const mine = own?.schemas ?? {};
+      const key = ["xslt", ...outputSchemas(text, mine).map((s) => `${s.file} ${s.as ?? s.namespace}`), JSON.stringify(mine)].join("\n");
+      refreshOutline(id, key, () => stylesheetOutlineOffline(text, mine, async (path) => (await ownSchema(own!.project, path)).outline));
+    });
+  }
+
+  /** The schemas a stylesheet's project has of its own; undefined for a
+   * stylesheet that is in no project, or a project that has none. */
+  async function ownSchemas(tab: Pick<StoredTab, "file">): Promise<OwnSchemas | undefined> {
+    if (!tab.file) return undefined;
+    const { schemas } = await xsltSettings(tab.file.project).catch(() => ({ schemas: {} }));
+    return Object.keys(schemas).length ? { project: tab.file.project, schemas } : undefined;
   }
 
   /** Asks for the outline of a document tab's schema (the server's, or the
@@ -2018,6 +2125,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       query && !!client?.supportsUpdates && !t.tx && !running && { label: "Begin transaction…", onSelect: () => setBeginOpen(true) },
       xml && !!ref && { label: "Query this document", onSelect: () => addTab("/*\n", { database: ref.database, path: ref.path }) },
       xml && !!ref && { label: "Transform with a new stylesheet", onSelect: () => addStylesheet(NEW_STYLESHEET, { database: ref.database, path: ref.path }) },
+      !!t.stylesheet && !!file && VALIDATOR_BUILT && { label: "Schemas…", onSelect: () => setSchemasFor(t.id) },
       !!schema && { label: "Copy link for documents", hint: kindInfo(schema).label, onSelect: () => void navigator.clipboard?.writeText(schemaLink(schema, ref ? `/${ref.database}/${ref.path}` : file!.path)) },
       !!ref?.dirty && writable && { label: ref.binary ? "Revert to the stored file" : "Revert to the stored document", onSelect: () => revert(t.id) },
       "-",
@@ -2458,13 +2566,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     const stored = storedRef(uri);
     const file = uri.startsWith(PROJECT_SCHEME) && projectId !== undefined ? { project: projectId, path: decodeURI(uri.slice(PROJECT_SCHEME.length)) } : undefined;
     if (!stored && !file) throw new Error(`${uri} can't be changed from here.`);
-    const id = Math.max(0, ...tabsRef.current.map((t) => t.id)) + 1;
-    states.current.set(id, docState(id, ""));
-    const path = stored?.path ?? file!.path;
-    const tab: Tab = { id, title: basename(path), named: true, stylesheet: true, document: stored, file, context: null, output: "auto", timeoutMs: 0, run: IDLE, explained: UNEXPLAINED, view: "results", messages: [], loading: "loading" };
-    tabsRef.current = [...tabsRef.current, tab];
-    setTabs((all) => [...all, tab]);
-    await (stored ? load(id, stored) : loadFile(id, file!));
+    const id = addBehind(stored, file, true);
+    await (stored ? load(id, stored) : openText(id, file!));
     return id;
   };
 
@@ -3118,6 +3221,18 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
             if (savingOdd.taken.has(path)) await writeFile(ref, rng, { force: true });
             else await createFile(ref, rng);
             onStatus(`Saved ${path}`);
+          }}
+        />
+      )}
+      {schemasFor !== undefined && tabs.find((t) => t.id === schemasFor)?.file && (
+        <StylesheetSchemasDialog
+          project={tabs.find((t) => t.id === schemasFor)!.file!.project}
+          text={tabText(schemasFor)}
+          onClose={() => setSchemasFor(undefined)}
+          onSaved={() => {
+            onStatus("The project's schemas are kept");
+            for (const t of tabsRef.current) if (t.stylesheet && t.file) outlines.current.delete(t.id);
+            if (view.current && active.stylesheet) recheck(view.current);
           }}
         />
       )}

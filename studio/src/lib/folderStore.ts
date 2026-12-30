@@ -2,14 +2,14 @@
 // decision `studio-projects`, ST-D15), through the File System Access API
 // of Chromium browsers. The folder holds the project's files as ordinary
 // files, so they can be backed up, opened in other editors or kept in git;
-// `.urdr-project.json` in it holds the project's icon, colour, bookmarks
+// `.urdr-studio.json` in it holds the project's icon, colour, bookmarks
 // and links, as in a zip. Studio keeps only the folder's handle.
 //
 // Files of other kinds in the folder (a README, images, a `.git` folder)
 // are not shown and never changed: Studio refuses to move or delete a
 // folder that holds any, rather than lose them. A file changed on disk
 // since Studio read it is not overwritten without asking.
-import { MANIFEST, type Bookmark, type FileLink, type PublishTarget } from "./projects";
+import { MANIFEST, OLD_MANIFEST, type Bookmark, type FileLink, type PublishTarget, type XsltSettings } from "./projects";
 import { DESKTOP } from "./app";
 import { pickNativeFolder } from "./desktop";
 
@@ -35,7 +35,7 @@ export function foldersSupported(): boolean {
 }
 
 /** The extensions of the files a folder project shows. */
-const SHOWN = /\.(xq|xqy|xquery|xql|xqm|xpath|xp|xsl|xslt|xml|rng|sch|xsd)$/i;
+const SHOWN = /\.(xq|xqy|xquery|xql|xqm|xpath|xp|xsl|xslt|xml|rng|sch|xsd|odd)$/i;
 
 /** Whether a folder project shows, and so may hold, a file of this name. */
 export function shownInFolder(name: string): boolean {
@@ -294,7 +294,7 @@ export async function moveEntry(handle: FileSystemDirectoryHandle, from: string,
   else for (const k of [...known.keys()]) if (k.startsWith(`${to}/`)) known.set(k, (await (await fileHandle(root, k)).getFile()).lastModified);
 }
 
-/** What `.urdr-project.json` in a folder holds. */
+/** What `.urdr-studio.json` in a folder holds. */
 export interface FolderManifest {
   urdrProject: 1;
   name?: string;
@@ -304,17 +304,21 @@ export interface FolderManifest {
   links?: Record<string, FileLink>;
   /** Where its folders are published (MOD-03). */
   publish?: PublishTarget[];
+  xslt?: XsltSettings;
 }
 
 export async function readManifest(handle: FileSystemDirectoryHandle): Promise<FolderManifest | undefined> {
   const root = await ready(handle);
-  try {
-    const file = await (await root.getFileHandle(MANIFEST)).getFile();
-    const parsed: unknown = JSON.parse(await file.text());
-    return parsed && typeof parsed === "object" ? (parsed as FolderManifest) : undefined;
-  } catch {
-    return undefined;
+  for (const name of [MANIFEST, OLD_MANIFEST]) {
+    try {
+      const file = await (await root.getFileHandle(name)).getFile();
+      const parsed: unknown = JSON.parse(await file.text());
+      if (parsed && typeof parsed === "object") return parsed as FolderManifest;
+    } catch {
+      // Not there, or not readable.
+    }
   }
+  return undefined;
 }
 
 export async function writeManifest(handle: FileSystemDirectoryHandle, change: (m: FolderManifest) => FolderManifest): Promise<void> {
@@ -323,12 +327,14 @@ export async function writeManifest(handle: FileSystemDirectoryHandle, change: (
   const out = await (await root.getFileHandle(MANIFEST, { create: true })).createWritable();
   await out.write(`${JSON.stringify({ ...next, urdrProject: 1 }, null, 2)}\n`);
   await out.close();
+  // All of it is in the new file now.
+  await root.removeEntry(OLD_MANIFEST).catch(() => {});
 }
 
 /** Whether the folder holds any file a project shows, or a manifest. */
 export async function holdsProject(handle: FileSystemDirectoryHandle): Promise<boolean> {
   const root = await ready(handle);
-  for await (const h of root.values()) if (h.name === MANIFEST) return true;
+  for await (const h of root.values()) if (h.name === MANIFEST || h.name === OLD_MANIFEST) return true;
   return (await walk(handle)).files.length > 0;
 }
 

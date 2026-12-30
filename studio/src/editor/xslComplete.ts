@@ -27,7 +27,7 @@ export const SHIPPED_PARTS: Record<string, string[]> = {
 };
 
 /** Namespaces a stylesheet binds for its own use, not for its output. */
-const NOT_OUTPUT = new Set([
+export const NOT_OUTPUT = new Set([
   XSLT_NS,
   "http://www.w3.org/2001/XMLSchema",
   "http://www.w3.org/2001/XMLSchema-instance",
@@ -72,8 +72,9 @@ function usedNamespaces(text: string): Array<{ namespace: string; local: string 
 /** The namespaces `text` writes elements in: those of the literal result
  * elements it has, the default namespace of its root, and the prefixes
  * the root binds that `exclude-result-prefixes` does not leave out. HTML
- * written in no namespace counts as `""`. */
-export function outputNamespaces(text: string): string[] {
+ * written in no namespace counts as `""`; so do other names in none, when
+ * `own` has a schema for them. */
+export function outputNamespaces(text: string, own: Record<string, string> = {}): string[] {
   const out = new Set<string>();
   const used = usedNamespaces(text);
   for (const e of used) if (!NOT_OUTPUT.has(e.namespace)) out.add(e.namespace);
@@ -91,7 +92,7 @@ export function outputNamespaces(text: string): string[] {
   if (htmlMethod && !out.has(XHTML_NS)) out.add("");
   // No namespace: HTML when the output method says so or the names are
   // HTML's; otherwise nothing to pick a schema by.
-  if (out.has("") && !htmlMethod && !used.some((e) => e.namespace === "" && HTML_NAMES.has(e.local))) out.delete("");
+  if (out.has("") && !own[""] && !htmlMethod && !used.some((e) => e.namespace === "" && HTML_NAMES.has(e.local))) out.delete("");
   return [...out];
 }
 
@@ -104,10 +105,12 @@ export interface OutputSchema {
   as?: string;
 }
 
-/** The schemas that ship with Studio for the namespaces `text` writes in. */
-export function outputSchemas(text: string): OutputSchema[] {
+/** The schemas that ship with Studio for the namespaces `text` writes in,
+ * but for those the project has a schema of its `own` for. */
+export function outputSchemas(text: string, own: Record<string, string> = {}): OutputSchema[] {
   const out: OutputSchema[] = [];
-  for (const ns of outputNamespaces(text)) {
+  for (const ns of outputNamespaces(text, own)) {
+    if (own[ns]) continue;
     if (ns === TEI_NS) out.push({ namespace: ns, file: "tei_all.rng" });
     else if (ns === XHTML_NS) out.push({ namespace: ns, file: "html5/xhtml5.rnc" });
     else if (ns === "") out.push({ namespace: ns, file: "html5/xhtml5.rnc", as: "" });
