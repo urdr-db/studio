@@ -12,6 +12,8 @@ The Search page finds words in the stored texts (`src/screens/TextSearch.tsx`, `
 
 When a save finds that someone else saved the document meanwhile, **Compare…** shows both versions side by side (`src/components/Compare.tsx`, with CodeMirror's own `@codemirror/merge`). A document tab knows the text both started from, so `src/lib/merge.ts` first brings in what only they changed, line by line; lines both changed stay as the user wrote them and are named in the dialog. Saving checks against the version compared with, so a third change meanwhile asks again. A project file has no such common text: its two versions are shown as they are.
 
+Query results show as a table on request (`src/lib/resultTable.ts`, `src/components/ResultTable.tsx`). It is made in the browser from the text of the items the list shows, so it asks the server nothing.
+
 Logs lists every request Studio sent to the server since the page opened, except the checks made as the user types, with how long it took and how it ended; Home's Activity card shows the latest. An administrator can switch it to the server's own log of every session (`readServerLog`, decision `server-log`).
 Guides shows the user guide (`docs/guide`), read into Studio when it is built: the pages in the order and groups of the guide's README, with search and an outline, and example queries that open in a new query tab.
 

@@ -53,6 +53,8 @@ import { Sections } from "../components/Sections";
 import { useSaveToDatabase } from "../components/SaveToDatabase";
 import { CompareDialog, type Comparison } from "../components/Compare";
 import { editorText, mergeTexts } from "../lib/merge";
+import { ResultTable } from "../components/ResultTable";
+import { sorted, tableOf, toCsv, toPaste, type Row, type Sorting } from "../lib/resultTable";
 import { readStored, readToCompare } from "../lib/stored";
 import { Icon } from "../components/Icon";
 import { HeadButton } from "../components/PanelHead";
@@ -213,6 +215,9 @@ interface Explained {
 
 interface Tab extends Omit<StoredTab, "text"> {
   run: Run;
+  /** The results are shown as a table, sorted by one of its columns. */
+  asTable?: boolean;
+  sorting?: Sorting;
   explained: Explained;
   view: "results" | "plan" | "messages" | "problems" | "found" | "outline";
   messages: Message[];
@@ -310,10 +315,13 @@ function fileName(t: Pick<StoredTab, "document" | "file" | "stylesheet" | "title
   return /\.[A-Za-z0-9]+$/.test(t.title) ? t.title : `${t.title}.${ext}`;
 }
 
-/** Downloads `text` as a file called `name`, in the browser. */
-function saveAs(text: string, name: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-  Object.assign(document.createElement("a"), { href: url, download: name }).click();
+/** Downloads `text` as a file called `name`, in the browser. A tab named
+ * after its query holds characters no file name may. */
+function saveAs(text: string, name: string, type = "text/plain") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const ext = /\.\w+$/.exec(name)?.[0] ?? "";
+  const safe = name.slice(0, name.length - ext.length).replace(/[\\/:*?"<>|…\x00-\x1f]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "");
+  Object.assign(document.createElement("a"), { href: url, download: (safe || "results") + ext }).click();
   URL.revokeObjectURL(url);
 }
 
@@ -2113,6 +2121,20 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   const explained = active.explained;
   const running = run.status === "running" || explained.status === "running";
   const shown = run.showAll ? run.items : run.items.slice(0, FIRST_ITEMS);
+  /** The results read as a table, only while they are shown as one. */
+  const table = useMemo(() => (active.asTable && run.items.length ? tableOf(run.items) : undefined), [active.asTable, run.items]);
+  const tableRows = useMemo(() => (table ? sorted(table, active.sorting) : []), [table, active.sorting]);
+  const shownRows = useMemo(() => (run.showAll ? tableRows : tableRows.slice(0, FIRST_ITEMS)), [tableRows, run.showAll]);
+  const showSome = table ? shownRows.length : shown.length;
+  const showOf = table ? tableRows.length : run.items.length;
+  const showUnit = table?.inside ? ["row", "rows"] : ["item", "items"];
+  /** All the rows, in the order shown, or made now from the list. */
+  const saveCsv = () => {
+    const t = table ?? tableOf(run.items);
+    saveAs(toCsv(t, table ? tableRows : t.rows), `${active.title}.csv`, "text/csv");
+  };
+  const copyTable = () => table && void navigator.clipboard?.writeText(toPaste(table, tableRows));
+
   // Several JSON items are one JSON array, as the HTTP API answers them, so
   // a copied or downloaded result is valid JSON.
   const resultText = () => {
@@ -2128,10 +2150,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   };
   const download = () => {
     const ext = active.output === "json" ? "json" : active.output === "text" ? "txt" : active.output.startsWith("x") || active.output === "auto" ? "xml" : active.output;
-    const url = URL.createObjectURL(new Blob([resultText()], { type: "text/plain" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: `${active.title}.${ext}` });
-    a.click();
-    URL.revokeObjectURL(url);
+    saveAs(resultText(), `${active.title}.${ext}`);
   };
 
   /** The tab bar's + menu: the same kinds as a project's New file. A
@@ -2214,6 +2233,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       "-",
       query && run.items.length > 0 && { label: "Copy all results", onSelect: () => void navigator.clipboard?.writeText(resultText()) },
       query && run.items.length > 0 && { label: "Download results", onSelect: download },
+      query && run.items.length > 0 && { label: "Save results as CSV", onSelect: saveCsv },
     ];
     // No separator first, last or twice in a row.
     const out: MenuEntry[] = [];
@@ -3096,18 +3116,28 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
               <span className="info">
                 {run.status === "done" && !!run.changed && <ChangedChip run={run} />}
                 <span>
-                  {shown.length < run.items.length ? `Showing ${shown.length} of ${run.items.length}` : `${run.items.length} ${run.items.length === 1 ? "item" : "items"}`}
+                  {showSome < showOf ? `Showing ${showSome} of ${showOf}` : `${showOf} ${showUnit[showOf === 1 ? 0 : 1]}`}
+                  {table?.inside && ` in ${table.inside}`}
                   {running && " so far"}
                 </span>
-                {shown.length < run.items.length && (
+                {showSome < showOf && (
                   <button type="button" className="btn ghost" onClick={() => patch(active.id, (t) => ({ run: { ...t.run, showAll: true } }))}>
                     Load all
                   </button>
                 )}
-                <button type="button" className="btn ghost icon" aria-label="Copy results" title="Copy" onClick={() => void navigator.clipboard?.writeText(resultText())}>
+                <button type="button" className="btn ghost" aria-pressed={!!active.asTable} onClick={() => patch(active.id, (t) => ({ asTable: !t.asTable, sorting: undefined }))}>
+                  {active.asTable ? "Show as list" : "Show as table"}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost icon"
+                  aria-label={table ? "Copy table" : "Copy results"}
+                  title={table ? "Copy, to paste into a spreadsheet" : "Copy"}
+                  onClick={table ? copyTable : () => void navigator.clipboard?.writeText(resultText())}
+                >
                   <Icon name="copy" />
                 </button>
-                <button type="button" className="btn ghost icon" aria-label="Download results" title="Download" onClick={download}>
+                <button type="button" className="btn ghost icon" aria-label={table ? "Save as CSV" : "Download results"} title={table ? "Save as CSV" : "Download"} onClick={table ? saveCsv : download}>
                   <Icon name="download" />
                 </button>
               </span>
@@ -3216,6 +3246,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                         ? "The query failed; see Messages."
                         : "Run a query to see its results."}
                 </div>
+              ) : table ? (
+                <ResultTable table={table} rows={shownRows} sorting={active.sorting} onSort={(sorting) => patch(active.id, () => ({ sorting }))} onMenu={tableMenu} />
               ) : (
                 <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
                   {shown.map((item, i) => (
@@ -3495,6 +3527,19 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       { label: "Copy item", onSelect: () => void navigator.clipboard?.writeText(item.text) },
       { label: "Copy all results", onSelect: () => void navigator.clipboard?.writeText(resultText()) },
       { label: "Download results", onSelect: download },
+      { label: "Save results as CSV", onSelect: saveCsv },
+    ]);
+  }
+
+  function tableMenu(e: MouseEvent, row: Row, column?: string) {
+    const cell = column === undefined ? undefined : row.cells.get(column);
+    contextMenu.open(e, `Row ${row.n}`, [
+      ...textActions(e.target),
+      "-",
+      !!cell && { label: "Copy cell", hint: column, onSelect: () => void navigator.clipboard?.writeText(cell) },
+      !table?.inside && { label: "Copy item", onSelect: () => void navigator.clipboard?.writeText(run.items[row.n - 1]?.text ?? "") },
+      { label: "Copy table", onSelect: copyTable },
+      { label: "Save as CSV", onSelect: saveCsv },
     ]);
   }
 
