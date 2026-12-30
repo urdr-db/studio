@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - A new start screen and login page: the moving ink fills the whole window, and your projects or the login sit on one panel over it. In the apps, the login always lists your saved servers and whether each answers, so the projects no longer need hiding for that.
 - The offline and desktop apps are an editor first: the start screen lists your projects, and turns to the login when you ask for it. Inside, everything about databases stays hidden until you press **Connect to a server**.
@@ -36,6 +36,8 @@
 - A folder project's settings file is now `.urdr-studio.json`. `.urdr-project.json` is still read, also in zip files, and is replaced at the next change; a Studio from before this doesn't read the new name.
 - Folder projects show `.odd` files.
 - Studio uses the VS Code extension's own files for navigation and formatting, from its repository pinned at `extension/`, instead of copies. After pulling, run `git submodule update --init`.
+- The user guide is that of database 0.7.1, and the editor files are those of the VS Code extension 0.10.0.
+- `docs/compatibility.md`: Studio 0.9.0 works with database 0.5.2 and later.
 
 ## 0.8.0
 
