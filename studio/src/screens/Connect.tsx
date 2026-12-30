@@ -1,8 +1,8 @@
-// The start screen (decision `studio-start`): the art on the left half,
-// always, and the work on the right half. Served by a server, the right
-// half is the login. In the offline and desktop apps it also lists the
-// projects, which open without a login, and keeps the login folded away
-// until it is opened. Asked for from inside the app, it is the login alone,
+// The start screen (decision `studio-start`): the marbled ink fills the
+// window, and what there is to do sits on one panel over it. Served by a
+// server, the panel is the login. In the offline and desktop apps it lists
+// the projects, which open without a login, and turns to the login when
+// that is asked for. Asked for from inside the app, it is the login alone,
 // with a way back.
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Icon } from "../components/Icon";
@@ -33,17 +33,13 @@ type Notice = { kind: "error" | "ok"; text: string; cert?: string } | undefined;
  * page, the New project dialog, a new query or a new stylesheet, or Home. */
 export type OfflineStart = { project: string } | "projects" | "new-project" | "query" | "stylesheet" | undefined;
 
-/** Projects listed beside the login, in two columns of three. */
-const SPLIT_PROJECTS = 6;
-/** Projects listed while the login is folded away. */
-const FULL_PROJECTS = 10;
-/** Whether the user hid the projects for the list of servers. */
-const HIDE_KEY = "urdr-studio.start-projects";
+/** Projects listed on the panel, the latest changed first. */
+const RECENT_PROJECTS = 5;
 
 export interface ConnectProps {
   onConnected(s: Session): void;
   /** The offline app only (ST-13 part 4, ST-D22): opens Studio without a
-   * login. The start screen then lists the projects beside the login. */
+   * login. The start screen then lists the projects, before the login. */
   onOffline?(to?: OfflineStart): void;
   /** The offline app only: back to the editor the login was opened from. */
   onBack?(): void;
@@ -74,15 +70,13 @@ export function Connect({ onConnected, onOffline, onBack, checking = false, aske
   const [notice, setNotice] = useState<Notice>();
   const menu = useContextMenu();
 
-  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === "hidden");
-  const hide = (h: boolean) => {
-    setHidden(h);
-    if (h) localStorage.setItem(HIDE_KEY, "hidden");
-    else localStorage.removeItem(HIDE_KEY);
-  };
-  // The projects hidden: the saved servers are listed in detail instead of
-  // as tabs.
-  const listed = !!onOffline && hidden;
+  const { projects } = useProjects();
+  const [opened, setOpened] = useState(asked);
+  // An editor first: the panel lists the projects until the login is
+  // asked for.
+  const folded = !!onOffline && !opened;
+  // The app lists its saved servers in detail; a login page has tabs.
+  const listed = !!onOffline && !folded;
 
   // The list says of each saved server whether it answers.
   const [answers, setAnswers] = useState(new Map<string, boolean>());
@@ -103,12 +97,6 @@ export function Connect({ onConnected, onOffline, onBack, checking = false, aske
     // Each server is asked once; `answers` only says which were.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [servers, listed]);
-
-  const { projects } = useProjects();
-  const [opened, setOpened] = useState(false);
-  // An editor first: the projects take the half, and the login waits behind
-  // a toggle.
-  const folded = !!onOffline && !asked && !hidden && !opened;
 
   const pick = (s: SavedServer) => {
     setAddress(s.address);
@@ -190,13 +178,15 @@ export function Connect({ onConnected, onOffline, onBack, checking = false, aske
             Back to the editor
           </button>
         )}
-        {listed && (
-          <button type="button" className="btn link" onClick={fresh}>
-            New server
+        {onOffline && (
+          <button type="button" className="btn link" onClick={() => setOpened(false)}>
+            Your projects
           </button>
         )}
       </div>
-      {listed && <ServerList servers={servers} answers={answers} current={current} onPick={pick} onMenu={serverMenu} />}
+      {servers.length > 0 && listed && (
+        <ServerList servers={servers} answers={answers} current={current} onPick={pick} onNew={fresh} onMenu={serverMenu} />
+      )}
       {servers.length > 0 && !listed && <ServerTabs servers={servers} current={current} onPick={pick} onNew={fresh} onMenu={serverMenu} />}
       <div className="pair">
         <label className="field">
@@ -297,53 +287,23 @@ export function Connect({ onConnected, onOffline, onBack, checking = false, aske
   return (
     <div className={checking ? "connect checking" : "connect"}>
       {menu.menu}
-      {/* The ink fills the window behind the words and the form, so it
-          stays put as the form slides in. */}
+      {/* The ink fills the window behind the words and the panel, so it
+          stays put as the panel slides in. */}
       <div className="connect-ink">
         <Marble />
       </div>
       <section className="hero" aria-label="Urðr">
-        <div className="brand">Urðr Studio</div>
-        {checking ? (
-          <CheckingWords />
-        ) : (
-          <div className="words">
-            <span className="wordmark">Urðr</span>
-            <span className="tagline">Pour in XML. Draw up answers.</span>
-          </div>
-        )}
+        {checking ? <CheckingWords /> : <span className="tagline">Pour in XML. Draw up answers.</span>}
+        <span className="wordmark">Urðr</span>
       </section>
       <main inert={checking || undefined} aria-hidden={checking || undefined}>
-        <div className={onOffline ? "start with-projects" : "start"}>
-          {onOffline && hidden && (
-            <>
-              <button type="button" className="fold" aria-expanded={false} onClick={() => hide(false)}>
-                <Icon name="chev" size={16} />
-                <span className="what">Your projects</span>
-                {projects && <span className="faint">{projectSummary(projects)}</span>}
-              </button>
-            </>
-          )}
-          {onOffline && !hidden && <OfflineProjects projects={projects} full={folded} onOpen={onOffline} onHide={servers.length > 0 ? () => hide(true) : undefined} />}
-          {folded ? (
-            <button type="button" className="fold bottom" aria-expanded={false} onClick={() => setOpened(true)}>
-              <Icon name="chev" size={16} />
-              <span className="what">Connect to a server</span>
-              <span className="faint">{servers.length ? count(servers.length, "saved server") : "To work with its databases"}</span>
-            </button>
-          ) : (
-            <>
-              {onOffline && !hidden && <div className="rule" />}
-              {form}
-            </>
-          )}
+        <div className="start">
+          {onOffline && folded ? <OfflineProjects projects={projects} servers={servers.length} onOpen={onOffline} onConnect={() => setOpened(true)} /> : form}
         </div>
       </main>
     </div>
   );
 }
-
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 /** The saved servers as one line of tabs: as many as fit, the rest in a
  * menu, and New server at the end. A right-click forgets one. */
@@ -455,19 +415,21 @@ function ServerTabs({
   );
 }
 
-/** The saved servers in detail, shown when the projects are hidden: who,
+/** The saved servers in detail, in the offline and desktop apps: who,
  * where, when last used and whether each answers. */
 function ServerList({
   servers,
   answers,
   current,
   onPick,
+  onNew,
   onMenu,
 }: {
   servers: SavedServer[];
   answers: Map<string, boolean>;
   current: string;
   onPick(s: SavedServer): void;
+  onNew(): void;
   onMenu(e: MouseEvent, s: SavedServer): void;
 }) {
   return (
@@ -504,31 +466,29 @@ function ServerList({
           </button>
         );
       })}
+      <button type="button" className="server-tab" onClick={onNew}>
+        <Icon name="plus" size={13} />
+        New server
+      </button>
     </div>
   );
-}
-
-/** "12 projects · Haller letters changed yesterday". */
-function projectSummary(projects: Project[]): string {
-  const latest = [...projects].sort((a, b) => b.updated - a.updated)[0];
-  return latest ? `${count(projects.length, "project")} · ${latest.name} changed ${ago(latest.updated)}` : count(0, "project");
 }
 
 /** Projects listed on the offline app's start screen: they open without
  * a login, and running waits until one. */
 function OfflineProjects({
   projects,
-  full,
+  servers,
   onOpen,
-  onHide,
+  onConnect,
 }: {
   projects?: Project[];
-  /** The login is folded away: more projects, each in more detail. */
-  full: boolean;
+  /** How many servers are saved. */
+  servers: number;
   onOpen(to?: OfflineStart): void;
-  onHide?(): void;
+  onConnect(): void;
 }) {
-  const recent = [...(projects ?? [])].sort((a, b) => b.updated - a.updated).slice(0, full ? FULL_PROJECTS : SPLIT_PROJECTS);
+  const recent = [...(projects ?? [])].sort((a, b) => b.updated - a.updated).slice(0, RECENT_PROJECTS);
   const openFolder = async () => {
     try {
       const p = await openFolderProject(await pickFolder());
@@ -539,60 +499,54 @@ function OfflineProjects({
     }
   };
   return (
-    <section className={full ? "offline-projects full" : "offline-projects"} aria-label="Your projects">
+    <section className="offline-projects" aria-label="Your projects">
       <div className="start-head">
         <h1>Your projects</h1>
-        <span className="links">
-          <button type="button" className="btn link" onClick={() => onOpen("new-project")}>
-            New project
+        {(projects?.length ?? 0) > recent.length && (
+          <button type="button" className="btn link" onClick={() => onOpen("projects")}>
+            All {projects!.length}
           </button>
-          {foldersSupported() && (
-            <button type="button" className="btn link" onClick={() => void openFolder()}>
-              Open a folder
-            </button>
-          )}
-          {!!projects?.length && (
-            <button type="button" className="btn link" onClick={() => onOpen("projects")}>
-              All projects ({projects.length})
-            </button>
-          )}
-          {onHide && (
-            <button type="button" className="btn link" onClick={onHide}>
-              Hide
-            </button>
-          )}
-        </span>
+        )}
       </div>
       {recent.length > 0 && (
-        <div className="project-grid">
+        <div className="start-projects">
           {recent.map((p) => (
-            <button key={p.id} type="button" className="project-card" aria-label={`Open ${p.name}`} onClick={() => onOpen({ project: p.id })}>
-              <ProjectMark project={p} size={17} />
+            <button key={p.id} type="button" className="start-project" aria-label={`Open ${p.name}`} onClick={() => onOpen({ project: p.id })}>
+              <ProjectMark project={p} size={20} />
               <span className="who">
                 <span>{p.name}</span>
                 <span>
-                  changed {ago(p.updated)}
-                  {full && p.folder ? ` · folder ${p.folder.name}` : ""}
+                  Changed {ago(p.updated)}
+                  {p.folder ? `, in the folder ${p.folder.name}` : ""}
                 </span>
               </span>
-              {!full && p.folder && (
-                <span className="chip">
-                  <Icon name="folder" size={11} />
-                  folder
-                </span>
-              )}
             </button>
           ))}
         </div>
       )}
-      {projects && (
-        <div className="empty-projects">
-          {recent.length === 0 && <span className="faint">Make a project, or open a folder of your files, to start.</span>}
-          <button type="button" className="btn form" onClick={() => onOpen()}>
-            Start without a server
+      {projects && recent.length === 0 && <p className="no-projects">Make a project, or open a folder of your files, to start.</p>}
+      <div className="start-actions">
+        <button type="button" className="btn form primary" onClick={() => onOpen("new-project")}>
+          <Icon name="plus" size={18} />
+          New project
+        </button>
+        {foldersSupported() && (
+          <button type="button" className="btn form" onClick={() => void openFolder()}>
+            <Icon name="folder" size={18} />
+            Open a folder
           </button>
-        </div>
-      )}
+        )}
+      </div>
+      <div className="start-foot">
+        <button type="button" className="btn link" onClick={onConnect}>
+          <Icon name="server" size={16} />
+          Connect to a server
+          {servers > 0 && <span className="faint">{servers} saved</span>}
+        </button>
+        <button type="button" className="btn link" onClick={() => onOpen()}>
+          Start without a project
+        </button>
+      </div>
     </section>
   );
 }
