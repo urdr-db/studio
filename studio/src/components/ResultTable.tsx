@@ -29,7 +29,7 @@ export const ResultTable = memo(function ResultTable({
   const next = (column: string) => onSort(sorting?.column !== column ? { column, descending: false } : sorting.descending ? undefined : { column, descending: true });
   const columns = table.columns.slice(0, COLUMNS);
   return (
-    <div className="table-wrap result-table">
+    <div className="table-wrap result-table sorts">
       {columns.length < table.columns.length && (
         <p className="result-table-note">
           Showing {columns.length} of {table.columns.length} columns. Copying and saving as CSV take them all.

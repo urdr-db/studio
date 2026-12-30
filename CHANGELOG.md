@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **What's in this collection**, in the menu of a collection or database in Browse, counts which elements and attributes its documents use, in how many documents, and with which values. A rare name or value one letter away from a common one stands out, with the common one beside it. A click on a value opens the query that finds it. Every document is read, so it counts only when asked.
 - **Show as table** sets a query's results in columns: attributes, child elements and map keys, one row for each item. A click on a column's name sorts by it. **Save as CSV** and **Copy table** take every row in the order shown, for a spreadsheet. A result that is one element or array holding the rows is opened up.
 - Downloaded results are named after their tab also when its name holds characters a file name may not.
 - When someone else saved a document while you edited it, **Compare…** shows both versions side by side before anything is replaced. What they changed elsewhere is already in your version; where you both changed the same lines, yours stands until you take theirs with the arrow. You can also type in your version, and what it shows is what is saved. The same comparison opens from a document's menu, **Compare with the stored document**, while it has unsaved changes, and when a project's file is saved over a document that changed.
@@ -18,6 +19,7 @@
 - A previewed page with scripts says that they are off, and **Allow scripts in this preview** runs them, for that preview until it is closed. They can't reach Studio or the login. Not in the desktop app.
 - **Save as RELAX NG…** in the menu of a TEI ODD saves the schema it compiles to.
 - XQuery: the functions and variables of imported modules are suggested, and so are the functions of `file:`.
+- Home says what is in every database, not only in the first fifty.
 - XQuery: `doc("…/")` suggests a collection's documents also right after `collection("…/")` named the same collection.
 - Stylesheets of a project: **Schemas…** in the tab's menu picks the project's own schema (RELAX NG, XSD or ODD) for a namespace, in place of the TEI and HTML that come with Studio, for suggestions, hovers and checks of names.
 - Stylesheets of a project keep their parameters, source, initial template and mode in the project's settings, and have them again when they are opened.

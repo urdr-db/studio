@@ -243,13 +243,17 @@ test("Home says what is in each database", async ({ page }) => {
   await setup.createDatabase("cellar");
   await setup.createCollection("cellar", "cups");
   await setup.createDatabase("shed");
-  await setup.close();
+  // More databases than are read at a time, all before the last in the list.
+  const many = Array.from({ length: 50 }, (_, i) => `many${i}`);
+  for (const name of many) await setup.createDatabase(name);
 
   await login(page);
   const databases = page.getByRole("region", { name: "Databases" });
   await expect(databases.locator(".db-tile", { hasText: "attic" })).toContainText("2 collections");
   await expect(databases.locator(".db-tile", { hasText: "cellar" })).toContainText("1 collection");
   await expect(databases.locator(".db-tile", { hasText: "shed" })).toContainText("empty");
+  for (const name of many) await setup.dropDatabase(name);
+  await setup.close();
 });
 
 test.describe("with motion", () => {

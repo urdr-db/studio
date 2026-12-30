@@ -82,6 +82,9 @@ function greeting(hour: number): string {
   return "Good evening";
 }
 
+/** How many databases Home asks about at the same time. */
+const READ_AT_ONCE = 6;
+
 /** "4 collections" or "empty": what is at a database's top, where only
  * collections are (a document is always in a collection). */
 const contents = (collections: number) => (collections ? `${collections} ${collections === 1 ? "collection" : "collections"}` : "empty");
@@ -170,12 +173,17 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
       (d) => {
         if (stop) return;
         setDatabases(d);
-        for (const database of d.slice(0, 50)) {
-          client.listCollection(database, "").then(
-            (l) => !stop && setInfo((m) => new Map(m).set(database, contents(l.collections.length))),
-            () => {},
-          );
-        }
+        // A few at a time, so that a server with many databases stays free
+        // for other work, and none after Home is left.
+        const left = d.values();
+        const read = async () => {
+          for (const database of left) {
+            if (stop) return;
+            const l = await client.listCollection(database, "").catch(() => undefined);
+            if (l && !stop) setInfo((m) => new Map(m).set(database, contents(l.collections.length)));
+          }
+        };
+        for (let i = 0; i < READ_AT_ONCE; i++) void read();
       },
       (e: unknown) => !stop && setError(e instanceof Error ? e.message : String(e)),
     );

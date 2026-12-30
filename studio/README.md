@@ -14,6 +14,8 @@ When a save finds that someone else saved the document meanwhile, **Compare…**
 
 Query results show as a table on request (`src/lib/resultTable.ts`, `src/components/ResultTable.tsx`). It is made in the browser from the text of the items the list shows, so it asks the server nothing.
 
+What's in this collection (`src/screens/Contents.tsx`, `src/lib/contents.ts`) counts elements, attributes and values with ordinary queries that read every document of the place, so it starts from Browse's menu or its own **Count** button and never by itself. The counts stay while other pages show. An odd spelling is a name or value at least 20 times rarer than one that differs by a letter, by case or by punctuation; anything with a digit or under four letters is left alone.
+
 Logs lists every request Studio sent to the server since the page opened, except the checks made as the user types, with how long it took and how it ended; Home's Activity card shows the latest. An administrator can switch it to the server's own log of every session (`readServerLog`, decision `server-log`).
 Guides shows the user guide (`docs/guide`), read into Studio when it is built: the pages in the order and groups of the guide's README, with search and an outline, and example queries that open in a new query tab.
 

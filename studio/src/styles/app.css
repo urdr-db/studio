@@ -3767,6 +3767,134 @@ textarea.input.mono {
   padding: 0 2px;
 }
 
+/* ---------- what is in a collection ---------- */
+.contents-title {
+  margin: 0;
+  font-size: var(--lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.contents-filter {
+  flex: 1 1 100%;
+}
+
+.contents .perhaps {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent-2-tint);
+  color: var(--accent-2);
+  font-size: var(--sm);
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.contents .perhaps b {
+  font-weight: 500;
+}
+
+.contents td .cell-name {
+  display: inline;
+  color: var(--text);
+}
+
+.contents-ns {
+  color: var(--faint);
+  font-size: var(--sm);
+}
+
+.table td.contents-attributes {
+  width: 50%;
+  white-space: normal;
+  font-family: var(--font-code);
+  font-size: var(--sm);
+}
+
+.contents-element {
+  flex: 1 1 340px;
+  max-width: 420px;
+  padding: 14px 20px;
+  overflow: auto;
+}
+
+.contents-element-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.contents-element-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.contents-sum,
+.contents-note {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.contents-element ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.contents-row,
+.contents-value {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.contents-row .mono,
+.contents-value .mono {
+  font-family: var(--font-code);
+}
+
+.contents-row:hover,
+.contents-value:hover {
+  background: var(--hover);
+}
+
+.contents-row .sum,
+.contents-value .sum {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.contents-value .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.contents-element .contents-values,
+.contents-element .contents-note {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.contents-element .btn.small {
+  margin: 0 0 8px 10px;
+}
+
 /* ---------- metrics (on the Logs page) ---------- */
 /* The log's controls and table hide while the metrics show. */
 .panel.listing .actions [hidden],
@@ -4451,23 +4579,26 @@ textarea.input.mono {
   background: var(--selected);
 }
 
-.result-table th button {
+.sorts th button {
   max-width: 260px;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-family: var(--font-code);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
 }
 
-.result-table th button:hover,
-.result-table th[aria-sort="ascending"] button,
-.result-table th[aria-sort="descending"] button {
+.result-table th button {
+  font-family: var(--font-code);
+}
+
+.sorts th button:hover,
+.sorts th[aria-sort="ascending"] button,
+.sorts th[aria-sort="descending"] button {
   color: var(--text);
 }
 
