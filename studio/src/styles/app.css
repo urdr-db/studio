@@ -368,26 +368,38 @@ textarea.input.mono {
 }
 
 /* ---------- connect screen ---------- */
-/* The art takes the left half, always, and the work the right half
-   (decision `studio-start`); a narrow window stacks them. */
+/* The ink fills the window (decision `studio-start`): the words sit on it
+   to the left, the panel with the work floats over it to the right; a
+   narrow window stacks them. */
 .connect {
+  position: relative;
   display: flex;
   min-height: 100%;
+  overflow-x: hidden;
+}
+
+/* Fixed, so the ink never moves as the panel slides in or scrolls. */
+.connect-ink {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #020908;
 }
 
 .hero {
-  flex: 0 0 50%;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 100vh;
   position: relative;
-  overflow: hidden;
-  background: #020908;
-  color: #e4ede8;
+  z-index: 1;
+  color: #eef5f1;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 40px 44px;
-  /* Dragging across the half stirs the ink rather than selecting words. */
+  gap: 24px;
+  padding: 52px 56px;
+  /* Presses fall through to the ink, which they stir, rather than select
+     words. */
+  pointer-events: none;
   user-select: none;
 }
 
@@ -412,94 +424,77 @@ textarea.input.mono {
   }
 }
 
-.hero > :not(.marble) {
-  position: relative;
-  z-index: 1;
-}
-
-.hero .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-code);
-  font-size: var(--sm);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(228, 237, 232, 0.78);
-}
-
-.hero .brand::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: #4cc9a4;
-}
-
-.hero .words {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 520px;
-}
-
+/* The name and the line under it stand at the foot. */
 .hero .wordmark {
+  margin-top: auto;
+  /* The U's serif, not its side bearing, stands on the line's left edge. */
+  margin-left: -0.02em;
   font-family: var(--font-mark);
-  font-size: 88px;
-  line-height: 0.95;
-  letter-spacing: -0.01em;
-  color: #e4ede8;
+  font-size: clamp(96px, 10vw, 144px);
+  line-height: 0.85;
+  letter-spacing: -0.02em;
 }
 
 .hero .tagline {
-  font-family: var(--font-mark);
-  font-style: italic;
   font-size: var(--xxl);
-  line-height: 1.25;
-  color: rgba(228, 237, 232, 0.86);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: rgba(238, 245, 241, 0.88);
 }
 
 .connect main {
-  flex: 0 0 50%;
+  position: relative;
+  z-index: 1;
+  flex: 0 1 auto;
+  width: 516px;
   min-width: 0;
   display: flex;
-  align-items: safe center;
-  justify-content: center;
-  padding: 44px 48px;
+  /* The panel stands on the line the tagline's letters stand on: the
+     words' own padding, and what is under their baseline. */
+  align-items: flex-end;
+  padding: 32px 56px 60px 0;
+  /* Beside the panel too, presses stir the ink. */
+  pointer-events: none;
+  transition:
+    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.45s ease;
+}
+
+/* The panel: nearly solid, so words keep their contrast over any ink. */
+.connect .start {
+  width: 100%;
+  padding: 28px 24px 20px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  backdrop-filter: blur(28px) saturate(1.3);
+  box-shadow: var(--float);
+  pointer-events: auto;
 }
 
 @media (max-width: 900px) {
   .connect {
-    flex-wrap: wrap;
-  }
-
-  .connect .hero,
-  .connect main {
-    flex: 1 1 100%;
+    flex-direction: column;
   }
 
   .connect .hero {
-    min-height: 320px;
+    flex: 1 0 auto;
+    min-height: 0;
+    gap: 14px;
+    padding: 32px 28px 24px;
   }
-}
 
-/* The login, and in the offline app the projects above it. */
-.connect .start {
-  width: 100%;
-  max-width: 440px;
-  display: flex;
-  flex-direction: column;
-  gap: 26px;
-}
+  .hero .wordmark {
+    font-size: 72px;
+  }
 
-/* With the projects, the column starts at the top and fills the half, so
-   a folded login can sit at its foot. */
-.connect main:has(.with-projects) {
-  align-items: stretch;
-}
+  .hero .tagline {
+    font-size: var(--lg);
+  }
 
-.connect .start.with-projects {
-  max-width: 600px;
+  .connect main {
+    width: 100%;
+    padding: 0 16px 16px;
+  }
 }
 
 .connect form {
@@ -511,9 +506,9 @@ textarea.input.mono {
 .connect h1,
 .connect h2 {
   margin: 0;
-  font-size: var(--xl);
+  font-size: var(--xxl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 
 /* Two fields side by side: Address and Server label, User and Password. */
@@ -558,7 +553,15 @@ textarea.input.mono {
 
 .connect .swatches {
   display: flex;
+  align-items: center;
   gap: 8px;
+  height: 36px;
+}
+
+/* Small enough that the colours and both buttons share one line. */
+.connect .swatches .pick {
+  width: 28px;
+  height: 28px;
 }
 
 .connect .actions {
@@ -569,11 +572,6 @@ textarea.input.mono {
 .connect .actions .btn {
   height: 36px;
   padding: 0 16px;
-}
-
-.connect .rule {
-  height: 1px;
-  background: var(--border);
 }
 
 /* The saved servers as one line of tabs; a hidden copy measures how many
@@ -640,43 +638,36 @@ textarea.input.mono {
   flex-wrap: wrap;
 }
 
-.start-head .links {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
 /* Plain words, as links read, with no box around them. */
-.start-head .btn.link {
+.start-head .btn.link,
+.start-foot .btn.link {
+  height: 24px;
   padding: 0;
   border: 0;
   background: transparent;
   font-size: var(--md);
 }
 
-.start-head .btn.link:hover:not(:disabled) {
+.start-head .btn.link:hover:not(:disabled),
+.start-foot .btn.link:hover:not(:disabled) {
   background: transparent;
   text-decoration: underline;
 }
 
-/* More room between a section's title and what it lists. */
-.offline-projects .start-head {
-  margin-bottom: 6px;
-}
-
-.offline-projects {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* The saved servers in detail, as filled cards, with room before the
-   form under them. */
+/* The saved servers in detail: a few rows, then they scroll, so the form
+   under them stays in reach. */
 .server-list {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
-  margin-bottom: 18px;
+  max-height: 224px;
+  overflow-y: auto;
+}
+
+.server-list .server-card {
+  flex: none;
+  width: 100%;
 }
 
 .server-card {
@@ -761,114 +752,107 @@ textarea.input.mono {
   opacity: 1;
 }
 
-.project-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+/* The latest projects. Rows reach a little past the heading, so their
+   marks and the heading share a left edge while the hover has room. */
+.start-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 14px -10px 0;
 }
 
-.connect .start {
-  container-type: inline-size;
-}
-
-@container (max-width: 380px) {
-  .project-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.project-card {
+.start-project {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
-  height: 52px;
+  height: 60px;
   padding: 0 10px;
   border: 0;
-  border-radius: 10px;
-  background: var(--selected);
+  border-radius: 14px;
+  background: transparent;
   color: var(--text);
   text-align: left;
 }
 
-.project-card:hover {
-  background: var(--hover);
+.start-project:hover {
+  background: var(--selected);
 }
 
-.offline-projects.full .project-card {
-  height: 58px;
+.start-project .project-mark {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 11px;
 }
 
-.project-card .who {
+.start-project .who {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   flex: 1;
   min-width: 0;
 }
 
-.project-card .who span {
+.start-project .who span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-card .who span:first-child {
+.start-project .who span:first-child {
+  font-size: var(--lg);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
-.project-card .who span:last-child {
-  font-size: var(--sm);
-  color: var(--faint);
+.start-project .who span:last-child {
+  color: var(--muted);
 }
 
-/* Start without a server, in the middle under the projects. */
-.empty-projects {
+.no-projects {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+/* The two ways to begin, sharing the panel's width. */
+.start-actions {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
+  gap: 8px;
+  margin-top: 20px;
 }
 
-/* A folded part of the start screen: the login until it is opened, or the
-   projects while the servers are listed. */
-.connect .fold {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  height: 48px;
-  padding: 0 14px;
-  border: 0;
+.start-actions .btn {
+  flex: 1;
+  height: 40px;
+  gap: 8px;
   border-radius: 10px;
-  background: var(--selected);
-  color: var(--text);
-  text-align: left;
 }
 
-.connect .fold:hover {
+.start-actions .btn:not(.primary) {
+  border-color: transparent;
   background: var(--hover);
 }
 
-.connect .fold .what {
-  flex: none;
-  font-size: var(--md);
-  font-weight: 600;
+.start-actions .btn:not(.primary):hover {
+  background: var(--pressed);
 }
 
-.connect .fold .faint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--sm);
+.start-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 18px;
 }
 
-/* The folded login sits at the foot of the half. */
-.connect .fold.bottom {
-  margin-top: auto;
+.start-foot .btn.link {
+  color: var(--muted);
+}
+
+/* The accent is too dark for words on the dark panel. */
+[data-theme="dark"] .start-head .btn.link {
+  color: var(--focus-border);
 }
 
 .notice {
@@ -6034,35 +6018,6 @@ textarea.input.mono {
 }
 
 /* ---------- checking a kept login (components/Checking.tsx) ---------- */
-/* The ink fills the window behind the login screen, so the form can slide
-   in over it without the ink moving. */
-.connect {
-  position: relative;
-  overflow-x: hidden;
-}
-
-.connect-ink {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  background: #020908;
-}
-
-.connect .hero {
-  background: transparent;
-  /* Presses fall through to the ink, which they stir. */
-  pointer-events: none;
-}
-
-.connect main {
-  position: relative;
-  z-index: 1;
-  background: var(--bg);
-  transition:
-    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.45s ease;
-}
-
 .connect.checking main {
   transform: translateX(100%);
   opacity: 0;
@@ -6079,11 +6034,8 @@ textarea.input.mono {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: var(--font-code);
-  font-size: var(--sm);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(228, 237, 232, 0.78);
+  font-size: var(--lg);
+  color: rgba(238, 245, 241, 0.82);
 }
 
 .checking-what::before {
@@ -6098,9 +6050,9 @@ textarea.input.mono {
 .checking-line {
   margin: 0;
   min-height: 2.5em;
-  font-family: var(--font-mark);
-  font-style: italic;
-  font-size: 34px;
+  font-size: var(--xxxl);
+  font-weight: 500;
+  letter-spacing: -0.025em;
   line-height: 1.25;
   color: rgba(228, 237, 232, 0.9);
   animation: checking-in 0.9s ease both;

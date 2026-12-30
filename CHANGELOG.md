@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- The offline and desktop apps are an editor first: the start screen shows your projects, with the login folded away until you open it. Inside, everything about databases stays hidden until you press **Connect to a server**.
+- A new start screen and login page: the moving ink fills the whole window, and your projects or the login sit on one panel over it. In the apps, the login always lists your saved servers and whether each answers, so the projects no longer need hiding for that.
+- The offline and desktop apps are an editor first: the start screen lists your projects, and turns to the login when you ask for it. Inside, everything about databases stays hidden until you press **Connect to a server**.
 - The first icon in the side bar is a house, for Home, instead of the logo.
 - **Search** beside the editor (**Ctrl+Shift+F**, ⇧⌘F on a Mac) finds and replaces in many files, as code editors do. It looks in the open project as you type, in one of its folders, or, while connected, in a database or collection. Places are listed by file and a click opens one. The arrow next to the field opens **Replace with**: each place shows what it becomes, and one place, one file or all are replaced, or left out. All files or documents are changed together or, when one cannot be, none; **Undo** puts them back until the next search. **Find and replace…** in the menu of a collection or database, and on the Search page, opens it there.
 - XQuery: in a path, the elements and attributes of the documents are suggested, for TEI and HTML from the schemas that come with Studio, or from a project's own schemas (**Schemas…** in the menu of one of its stylesheets). What may stand at that place comes first: after `//tei:app/`, in `//tei:app[…]`, or after `$a/` in `for $a in //tei:app`. `tei:` needs no declaration first: the name you take adds it.

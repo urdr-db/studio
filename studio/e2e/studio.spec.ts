@@ -87,7 +87,7 @@ test("cancels a long query", async ({ page }) => {
   const cancel = page.getByRole("button", { name: /^Cancel/ });
   await expect(cancel).toBeVisible();
   await cancel.click();
-  await expect(page.getByRole("status")).toHaveText("Cancelled");
+  await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText("Cancelled");
   await expect(page.getByRole("button", { name: /^Run/ })).toBeVisible();
   // The connection is still usable.
   await type(page, "1 + 1");
