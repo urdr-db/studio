@@ -45,6 +45,17 @@ later without untangling it.
 | `src/design/` | Design mode's stand-in server and its sample data (`npm run design`, decision `studio-design-mode`); only design builds import it |
 | `e2e/` | Playwright tests against a real server |
 
+## Code shared with the VS Code extension
+
+The Urðr-XML extension (urdr-db/vs-code-extension) is a submodule at
+`extension/`, pinned to one commit as `core/` is. Studio imports files of
+its `extension/src` as `@urdr/extension/…` (an alias in `vite.config.ts`
+and `tsconfig.json`), so a fix there reaches Studio by moving the pin.
+Only files that need neither VS Code nor its language server are used.
+Never edit them under `extension/`: a change goes to the extension's
+repository first. Files whose comments say they are ported are still
+copies, to be replaced in the same way.
+
 ## The editor
 
 Studio has **one** CodeMirror view in the workbench. Each tab is an
@@ -82,7 +93,7 @@ offer depends on the tab:
   in the attributes that hold XPath and in attribute value templates:
   the server's built-in functions (`BUILTIN_FUNCTIONS`), XSLT's own,
   and the stylesheet's functions, variables, templates and modes, from
-  the same reading as code navigation (`xslSymbols.ts`). Both are
+  the same reading as code navigation (`xsl-symbols.ts`). Both are
   ported from the Urðr-XML VS Code extension, which suggests the same.
 
 There is no language server process. The crates `urdr-xq-lsp` and
@@ -122,9 +133,9 @@ reports shortly after the caret stops (`onCaretPath`) and the status
 line shows as a button that copies it. The right-click menu lists them
 all, with the preset's keys.
 
-**Format** (`format.ts`, ported from the extension and kept in step,
-behind `formatXml` in `xmlcheck.ts`) indents element-only content and
-keeps mixed content as written; Workbench passes it whether the schema
+**Format** (the extension's own `format.ts`, behind `formatXml` in
+`xmlcheck.ts`) indents element-only content, tidies tags, and keeps mixed
+content and blank lines between elements; Workbench passes it whether the schema
 outline lets an element hold text, so such an element is kept too.
 
 **Ids and the Found tab** (`idLinks.ts`, `xpath.ts`, `lib/found.ts`,
@@ -149,10 +160,10 @@ gives the linter a `checkAgain` effect so it runs on an unchanged text),
 so problems found before it get their fixes.
 
 **Definitions, references and the Outline** (ST-12c part 4). The
-extension's model, ported and kept in step: `codeNav.ts` (declarations,
+extension's own files: `code-nav.ts` (declarations,
 references, `resolve`, `definitions`, `references`, and `load`, which
 follows includes and imports by `new URL(href, base)`), with
-`xslSymbols.ts` and `xquerySymbols.ts` reading a module's text.
+`xsl-symbols.ts` and `xquery-symbols.ts` reading a module's text.
 `codeNavigation.ts` is Studio's side: the Found entries, the Outline's
 entries, and `db:/database/path` URIs for stored modules (`storedUri`,
 `storedRef`), beside `project:/path` for project files. Workbench reads

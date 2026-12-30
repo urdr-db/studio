@@ -8,7 +8,7 @@
 // document again when it is saved and refuses it if it is not well-formed,
 // so this check only tells the user sooner.
 
-import { format, type FormatOptions } from "./format";
+import { format, type FormatOptions } from "@urdr/extension/format.ts";
 import type { Fix } from "./fixes";
 
 /** Something wrong in the text, with where it is (lines and columns

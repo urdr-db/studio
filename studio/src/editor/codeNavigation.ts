@@ -1,11 +1,11 @@
 // Go to Definition, Find References and the Outline of XSLT and XQuery
-// tabs (ST-12c part 4), on the model of codeNav.ts: the tab's module and
+// tabs (ST-12c part 4), on the VS Code extension's model (code-nav.ts): the tab's module and
 // the modules it includes or imports, read by the workbench from open
 // tabs, the project or the server, at URIs such as `project:/lib/f.xsl`
 // and `db:/letters/lib/f.xqm`.
-import { definitions, load, references, type Declaration, type Loaded, type Module, type Place } from "./codeNav";
-import { xslModule } from "./xslSymbols";
-import { xqueryModule } from "./xquerySymbols";
+import { definitions, load, references, type Declaration, type Loaded, type Module, type Place } from "@urdr/extension/code-nav.ts";
+import { xslModule } from "@urdr/extension/xsl-symbols.ts";
+import { xqueryModule } from "@urdr/extension/xquery-symbols.ts";
 import type { Found, FoundItem } from "../lib/found";
 
 export type ModuleLanguage = "xslt" | "xquery";
@@ -71,10 +71,10 @@ export function loadModules(uri: string, text: string, language: ModuleLanguage,
 /** The name at `offset`, as written (a variable with its `$`), when it is
  * one the module declares or refers to. */
 function nameAt(here: Loaded, offset: number): string | undefined {
-  const r = here.module.references.find((x) => x.start <= offset && offset <= x.end) ?? here.module.declarations.find((x) => x.start <= offset && offset <= x.end && x.kind !== "match");
+  const r = here.module.references.find((x) => x.start <= offset && offset <= x.end) ?? here.module.declarations.find((x) => x.start <= offset && offset <= x.end && x.kind !== "match" && !x.implicit);
   if (!r) return undefined;
   const name = here.text.slice(r.start, r.end);
-  return r.kind === "variable" || r.kind === "param" ? `$${name}` : name;
+  return r.kind === "variable" || r.kind === "param" || r.kind === "with-param" ? `$${name}` : name;
 }
 
 /** A place as an entry of the Found list: its line, and the module's name
