@@ -51,6 +51,9 @@ import { KindIcon, kindInfo } from "../components/NewKind";
 import { NewDocumentDialog } from "../components/NewDocument";
 import { Sections } from "../components/Sections";
 import { useSaveToDatabase } from "../components/SaveToDatabase";
+import { CompareDialog, type Comparison } from "../components/Compare";
+import { editorText, mergeTexts } from "../lib/merge";
+import { readStored, readToCompare } from "../lib/stored";
 import { Icon } from "../components/Icon";
 import { HeadButton } from "../components/PanelHead";
 import { Menu, MoreButton, useContextMenu, type MenuEntry } from "../components/Menu";
@@ -583,6 +586,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   const schemaDocs = useRef(new Map<string, SchemaDocs | "reading">());
   const [closing, setClosing] = useState<number>();
   const [conflict, setConflict] = useState<number>();
+  /** A document tab compared with what is stored now. */
+  const [comparing, setComparing] = useState<{ id: number; version: string; comparison: Comparison }>();
   // Schemas on plain http: (decision `schema-sources`): the user is asked
   // once per project, told the dangers, and the answer is kept in the
   // project; without a project, for this visit. Until then nothing is
@@ -894,7 +899,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     patch(id, () => ({ loading: "loading", problems: undefined }));
     try {
       const binary = !!tabsRef.current.find((t) => t.id === id)?.document?.binary;
-      const { text, version } = binary ? await retrieveText(client, ref) : await client.retrieveDocumentTextVersioned(ref.database, ref.path);
+      const { text, version } = await readStored(client, ref, !!binary);
       saved.current.set(id, text);
       const current = (id === activeRef.current && view.current ? view.current.state : states.current.get(id))?.doc.toString();
       if (!keep || current === undefined) {
@@ -1353,7 +1358,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   /** Saves the active document tab. Without `force`, it stops when the
    * stored document changed since Studio read it (the server checks its
    * version), and asks first. */
-  const saveDocument = async (force = false) => {
+  const saveDocument = async (force = false, read?: string) => {
     const tab = active;
     const ref = tab.document;
     if (!client || !ref || tab.loading || tab.saving || !canWrite(ref.database, ref.path)) return;
@@ -1370,7 +1375,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     try {
       // The server stores it only if nobody stored or deleted it since
       // Studio read it; a server without versions stores it regardless.
-      const check = !force && ref.version ? { expectedVersion: ref.version } : {};
+      const known = read ?? ref.version;
+      const check = !force && known ? { expectedVersion: known } : {};
       const version = ref.binary ? await client.storeBinary(ref.database, ref.path, text, check) : await client.storeDocument(ref.database, ref.path, text, check);
       saved.current.set(id, text);
       const dirty = tabText(id) !== text;
@@ -1389,6 +1395,42 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       onStatus(err instanceof UrdrError ? `Not saved: ${err.code}` : "Not saved");
       if (err.name === "ConnectionClosedError" || (err instanceof UrdrError && err.fatal)) onDisconnected();
     }
+  };
+
+  /** Puts text into a document or file tab; one undo step takes it back. */
+  const putText = (id: number, text: string) => {
+    const tab = tabsRef.current.find((t) => t.id === id);
+    if (!tab || text === tabText(id)) return;
+    if (id === activeRef.current && view.current) view.current.dispatch({ changes: { from: 0, to: view.current.state.doc.length, insert: text } });
+    else {
+      const state = states.current.get(id);
+      if (state) states.current.set(id, state.update({ changes: { from: 0, to: state.doc.length, insert: text } }).state);
+    }
+  };
+
+  /** Shows a document tab's text beside what is stored now. What others
+   * changed since the tab read it, and this user did not, is brought in
+   * first (`lib/merge.ts`). */
+  const compareStored = async (id: number) => {
+    const tab = tabsRef.current.find((t) => t.id === id);
+    if (!client || !tab?.document) return;
+    const query = !!tab.document.binary;
+    const now = await readToCompare(client, tab.document, query);
+    const mine = tabText(id);
+    const base = saved.current.get(id);
+    const merged = base === undefined || editorText(base) === editorText(now.text) ? undefined : mergeTexts(base, mine, now.text);
+    setComparing({ id, version: now.version, comparison: { theirs: now.text, mine: merged?.text ?? mine, merged, query } });
+  };
+
+  /** Saves what the comparison ended with: the tab now goes on from the
+   * version compared with, so a third change meanwhile asks again. */
+  const saveCompared = async (text: string) => {
+    if (!comparing || comparing.id !== activeId) return;
+    const { id, version, comparison } = comparing;
+    saved.current.set(id, comparison.theirs);
+    putText(id, text);
+    patch(id, (t) => ({ document: { ...t.document!, version, dirty: true } }));
+    await saveDocument(false, version);
   };
 
   /** Indents the active document; one undo step takes it back. */
@@ -1752,7 +1794,12 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     onStatus(`Kept in the project at ${clock()}`);
   };
 
-  const saver = useSaveToDatabase(client, canWrite, onStatus);
+  const saver = useSaveToDatabase(client, canWrite, onStatus, undefined, async (ref, text) => {
+    const tab = tabsRef.current.find((t) => t.file && sameFile(t.file, ref));
+    if (!tab) return writeFile(ref, text);
+    putText(tab.id, text);
+    await writeNow(tab.id);
+  });
 
   /** Saves a project file to the database: an open tab's text, written to
    * the project first, or the file as kept. */
@@ -1914,7 +1961,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
         try {
           return (await client.retrieveDocumentTextVersioned(ref.database, ref.path)).text;
         } catch {
-          return (await retrieveText(client, ref)).text;
+          return (await readStored(client, ref, true)).text;
         }
       }
       const found = await find(projectId, s);
@@ -2144,6 +2191,10 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       !!t.stylesheet && !!file && VALIDATOR_BUILT && { label: "Schemas…", onSelect: () => setSchemasFor(t.id) },
       !!schema && { label: "Copy link for documents", hint: kindInfo(schema).label, onSelect: () => void navigator.clipboard?.writeText(schemaLink(schema, ref ? `/${ref.database}/${ref.path}` : file!.path)) },
       !!ref?.dirty && writable && { label: ref.binary ? "Revert to the stored file" : "Revert to the stored document", onSelect: () => revert(t.id) },
+      !!ref?.dirty && writable && !!client && {
+        label: ref.binary ? "Compare with the stored file" : "Compare with the stored document",
+        onSelect: () => void compareStored(t.id).catch((e: unknown) => onStatus(`Not compared: ${e instanceof Error ? e.message : String(e)}`)),
+      },
       "-",
       { label: "Find and replace", hint: `${mod}F`, onSelect: command(openSearchPanel) },
       { label: "Go to line", hint: actionKey("goToLine"), onSelect: command(gotoLine) },
@@ -2333,7 +2384,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     if (open) return tabText(open.id);
     const stored = storedRef(uri);
     // A stored module, XML or a binary query file, as stored.
-    if (stored) return client ? (await retrieveText(client, stored)).text : undefined;
+    if (stored) return client ? (await readStored(client, stored, true)).text : undefined;
     const found = await find(projectId, uri);
     return "text" in found ? found.text : undefined;
   };
@@ -3348,6 +3399,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           title="The stored document has changed"
           action="Replace it"
           onClose={() => setConflict(undefined)}
+          other={client && { label: "Compare…", onAct: () => compareStored(conflict) }}
           onConfirm={async () => {
             if (conflict === activeId) await saveDocument(true);
           }}
@@ -3358,6 +3410,9 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           </span>{" "}
           since you opened it. Saving now replaces their version with yours.
         </ConfirmDialog>
+      )}
+      {comparing && (
+        <CompareDialog name={tabs.find((t) => t.id === comparing.id)?.title ?? "document"} comparison={comparing.comparison} onSave={saveCompared} onClose={() => setComparing(undefined)} />
       )}
     </>
   );
@@ -3477,6 +3532,10 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       t.id === activeId && writable && { label: "Save", hint: navigator.platform.startsWith("Mac") ? "⌘S" : "Ctrl+S", onSelect: () => void saveDocument() },
       t.id === activeId && writable && !ref.binary && { label: "Format", hint: "Shift+Alt+F", onSelect: formatDocument },
       !!ref.dirty && { label: ref.binary ? "Revert to the stored file" : "Revert to the stored document", onSelect: () => revert(t.id) },
+      t.id === activeId && !!ref.dirty && writable && !!client && {
+        label: ref.binary ? "Compare with the stored file" : "Compare with the stored document",
+        onSelect: () => void compareStored(t.id).catch((e: unknown) => onStatus(`Not compared: ${e instanceof Error ? e.message : String(e)}`)),
+      },
       !ref.binary && { label: "Query this document", onSelect: () => addTab("/*\n", { database: ref.database, path: ref.path }) },
       ref.binary && { label: "Copy query", onSelect: () => void navigator.clipboard?.writeText(tabText(t.id)) },
       { label: "Show in Browse", onSelect: () => onReveal(ref) },
@@ -4057,17 +4116,6 @@ function Outputs({
 
 function formatBytes(n: number): string {
   return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** Reads a stored query file's text and version. Its bytes must be UTF-8
- * text: anything else is not shown, so that a save cannot garble it. */
-async function retrieveText(client: Client, ref: DocumentRef): Promise<{ text: string; version: string }> {
-  const { data, version } = await client.retrieve(ref.database, ref.path);
-  try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(data), version };
-  } catch {
-    throw new Error(`${ref.database} / ${ref.path} is not UTF-8 text, so it cannot be edited. Download it instead.`);
-  }
 }
 
 /** The Found tab of a document (ST-12c): an XPath to evaluate on the

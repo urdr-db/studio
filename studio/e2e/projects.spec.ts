@@ -380,6 +380,19 @@ test("bookmarks places in the database, and saves linked files to it", async ({ 
   await expect(page.locator(".statusline")).toContainText("Saved to papers / letters/l1.xml");
   expect(await c.retrieveDocumentText("papers", "letters/l1.xml")).toContain("Countess");
 
+  // Or compares first: what the right side ends with is saved to the
+  // database and kept in the project's file.
+  await c.storeDocument("papers", "letters/l1.xml", "<letter n='1'>\n<to>Charles</to>\n</letter>");
+  await toDatabase(page, true);
+  await dialog(page).getByRole("button", { name: "Compare…" }).click();
+  await expect(dialog(page).getByLabel("In the database now")).toContainText("Charles");
+  await dialog(page).getByRole("button", { name: "Take theirs here" }).click();
+  await expect(dialog(page).getByRole("status")).toHaveText("Both are the same");
+  await dialog(page).getByRole("button", { name: "Save your version" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator(".statusline")).toContainText("Saved to papers / letters/l1.xml");
+  await expect(page.getByRole("textbox", { name: "Document" })).toContainText("Charles");
+
   // A new file's first save asks where, and creates the document.
   await newFile(page, "l2", "XML");
   await replaceText(page, "Document", "<letter n='2'/>");

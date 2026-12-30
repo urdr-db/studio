@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When someone else saved a document while you edited it, **Compare…** shows both versions side by side before anything is replaced. What they changed elsewhere is already in your version; where you both changed the same lines, yours stands until you take theirs with the arrow. You can also type in your version, and what it shows is what is saved. The same comparison opens from a document's menu, **Compare with the stored document**, while it has unsaved changes, and when a project's file is saved over a document that changed.
 - **Search** in the rail finds words in what the documents say, without writing a query: best hits first, each with the text around it and the words marked, and its page and line where a transcription gives them. A click opens the document at the hit. It searches a database or one collection, by a full-text index's elements, whole documents, or elements you name, and says when no index covers the search. **Open as a query** goes on from there. The search in the title bar hands its words over with **Search the texts for…**.
 - Stylesheets: Go to Definition and Find References count the arguments of a function called with `=>` rightly, and find the variables used in the `name` of `xsl:element` and `xsl:attribute` and in the `href` of `xsl:result-document`, where they are suggested too. Find References also lists the `xsl:with-param`s that set a parameter.
 - **Format** tidies tags (one space before each attribute, none around `=`, double quotes) and keeps a blank line between elements.

@@ -4420,6 +4420,91 @@ textarea.input.mono {
   width: min(720px, calc(100vw - 32px));
 }
 
+/* ---------- two versions side by side ---------- */
+.dialog.full {
+  width: min(1280px, calc(100vw - 32px));
+  height: calc(84vh - 24px);
+  max-height: none;
+  overflow: hidden;
+}
+
+.compare {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compare-heads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 32px;
+  color: var(--muted);
+}
+
+.compare-sides {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.compare .cm-mergeView {
+  height: 100%;
+}
+
+.compare .cm-merge-revert {
+  width: 32px;
+}
+
+.compare .cm-merge-revert button {
+  left: 4px;
+  width: 24px;
+  height: 21px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: var(--lg);
+  line-height: 21px;
+}
+
+.compare .cm-merge-revert button:hover {
+  background: var(--hover);
+}
+
+.compare .cm-merge-revert button:focus-visible {
+  outline: none;
+  background: var(--tint);
+}
+
+/* A changed line has a fill, and the changed words in it a deeper one:
+   warm for the stored version, green for the user's. */
+.compare .cm-editor.cm-merge-a .cm-changedLine {
+  background: var(--accent-2-tint);
+}
+
+.compare .cm-editor.cm-merge-b .cm-changedLine {
+  background: var(--tint);
+}
+
+.compare .cm-editor.cm-merge-a .cm-changedText {
+  background: color-mix(in srgb, var(--accent-2) 28%, transparent);
+}
+
+.compare .cm-editor.cm-merge-b .cm-changedText {
+  background: color-mix(in srgb, var(--ok) 32%, transparent);
+}
+
+.compare .cm-editor .cm-collapsedLines {
+  padding: 3px 12px;
+  background: var(--line);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: var(--sm);
+}
+
 /* The problems an index check found, in its dialog. */
 .index-problems {
   max-height: 40vh;
