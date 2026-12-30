@@ -151,3 +151,66 @@ test("puts the stylesheets and pictures next to the document into the page", asy
   // One that isn't there stays as written.
   await expect(frame.getByAltText("none")).toHaveAttribute("src", "img/none.png");
 });
+
+test("runs a page's scripts only once allowed, for that preview alone, cut off from Studio and the web", async ({ page }) => {
+  // With the policy the server sends the page under (PREVIEW_CSP in
+  // core/crates/urdr-server/src/web.rs).
+  await page.route(/\/preview\.html(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const policy =
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https: http:; img-src 'self' data: blob: https: http:; font-src 'self' data: https: http:; media-src 'self' data: https: http:; form-action 'none'; frame-ancestors 'self'";
+    await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": policy } });
+  });
+  await login(page);
+  const c = await connect({
+    port: Number(process.env.URDR_PORT),
+    ca: readFileSync(join(process.env.URDR_DATA_DIR!, "tls", "server.crt"), "utf8"),
+    username: "admin",
+    password: PASSWORD,
+  });
+  // What a script of the page can reach, written into the page.
+  const tries = `const out = {};
+    try { out.parent = String(parent.document.title); } catch { out.parent = "refused"; }
+    try { localStorage.setItem("x", "y"); out.storage = "reached"; } catch { out.storage = "refused"; }
+    fetch("http://127.0.0.1:${(site.address() as { port: number }).port}/f").then(() => "reached", () => "refused").then((f) => {
+      document.querySelector("#seen").textContent = JSON.stringify({ ...out, fetch: f });
+    });`;
+  await c.storeBinary("previews", "letters/page.js", `document.addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.file = "yes"; });`);
+  await c.storeDocument(
+    "previews",
+    "letters/preview.xsl",
+    `<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:output method="html"/><xsl:template match="/letter"><html><head><script src="page.js"></script></head><body><p id="seen">not run</p><button onclick="this.textContent = 'pressed'">Press</button><script><![CDATA[${tries}]]></script></body></html></xsl:template></xsl:stylesheet>`,
+    { mode: "replace" },
+  );
+  await c.close();
+  await openLetter(page);
+  await page.getByRole("textbox", { name: "Document" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Preview with its stylesheet" }).click();
+  const frame = page.frameLocator('iframe[title="Preview of Principal result"]');
+  const allow = page.getByRole("button", { name: "Allow scripts in this preview" });
+
+  // Off at first: neither the scripts nor the button's own.
+  await expect(allow).toBeVisible({ timeout: 15_000 });
+  await frame.getByRole("button", { name: "Press" }).click();
+  await expect(frame.locator("#seen")).toHaveText("not run");
+  await expect(frame.getByRole("button")).toHaveText("Press");
+  await expect(frame.locator("html")).not.toHaveAttribute("data-file", "yes");
+
+  // Allowed: they run, the file next to the document too, and reach
+  // neither Studio, its storage, nor the network.
+  await allow.click();
+  await expect(frame.locator("#seen")).toHaveText(JSON.stringify({ parent: "refused", storage: "refused", fetch: "refused" }));
+  await expect(frame.locator("html")).toHaveAttribute("data-file", "yes");
+  await frame.getByRole("button", { name: "Press" }).click();
+  await expect(frame.getByRole("button")).toHaveText("pressed");
+
+  // Off again with a click; and forgotten once the preview is closed.
+  await page.getByRole("button", { name: "Turn scripts off" }).click();
+  await expect(frame.locator("#seen")).toHaveText("not run");
+  await allow.click();
+  await expect(frame.locator("#seen")).toContainText("refused");
+  await page.getByRole("button", { name: "Show source" }).click();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(allow).toBeVisible();
+  await expect(frame.locator("#seen")).toHaveText("not run");
+});

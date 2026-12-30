@@ -11,6 +11,7 @@
 - Stylesheets: pointing at a function, variable, template, key, mode, element name or `xsl:` instruction says what it is. While a call is typed, a box shows its arguments (**Ctrl+Shift+Space** opens it).
 - Stylesheets: `xsl:` tags have a colour of their own, and XPath in text is coloured where `expand-text` is on.
 - Previews show the stylesheets, pictures, fonts and media that an HTML output names by a relative address, from the project or the database, next to the source document.
+- A previewed page with scripts says that they are off, and **Allow scripts in this preview** runs them, for that preview until it is closed. They can't reach Studio or the login. Not in the desktop app.
 - **Save as RELAX NG…** in the menu of a TEI ODD saves the schema it compiles to.
 - XQuery: the functions and variables of imported modules are suggested, and so are the functions of `file:`.
 - Stylesheets of a project: **Schemas…** in the tab's menu picks the project's own schema (RELAX NG, XSD or ODD) for a namespace, in place of the TEI and HTML that come with Studio, for suggestions, hovers and checks of names.

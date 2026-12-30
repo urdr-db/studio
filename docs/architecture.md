@@ -305,10 +305,20 @@ Outputs and messages fill the tab as a server run's do.
 
 **Previewing HTML outputs** (`components/HtmlPreview.tsx`,
 `public/preview.html`, decision `preview-page`). An HTML output is shown
-in `preview.html`, framed with `sandbox="allow-scripts"`: the page's own
-policy loads the output's web styles, images and fonts and runs only
-its own script, named by its hash, which waits for the HTML by message,
-swaps it in and keeps the scroll. The desktop app serves the page on its
+in `preview.html`, framed with `sandbox="allow-scripts"`. The page's only
+script first gives the page a policy, which loads the output's web
+styles, images and fonts and lets no further script run, then waits for
+the HTML by message, swaps it in and keeps the scroll. An output only
+gets into the page through that script, so there is no page with an
+output and no policy. Where an output has scripts, **Allow scripts in
+this preview** frames the page as `preview.html?scripts`, whose policy
+lets inline scripts run, but none from the web, and no connections; the
+output is then written into a fresh page each time. The choice is kept in
+the tab with the source it was made for (`scripts`), and goes with the
+preview, the source or the tab. Such a script can't reach Studio, its
+storage or its connection, but it can send what the page shows to a
+website, as in the address of a picture. The desktop app doesn't offer
+it: there the frame shares a web view with the app's own commands. The desktop app serves the page on its
 `urdr-preview` scheme. A frame of inline text would inherit Studio's policy, which
 blocks them. If the page does not say it is ready within three seconds
 (a host that will not let it be framed), `HtmlPreview` falls back to an
