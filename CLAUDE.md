@@ -4,7 +4,7 @@ Studio is built mostly by AI coding agents. These are the rules for every agent 
 
 ## Layout
 
-`studio/` is the web app, `desktop/` the Tauri app, `docs/` Studio's own notes. `core/` is the database repository (urdr-db/database) as a git submodule pinned to one commit: read it, build from it, never edit files under it here. Decisions named in comments (`studio-serving`, `offline-validation` and so on) are in `core/docs/decisions/`.
+`studio/` is the web app, `desktop/` the Tauri app, `docs/` Studio's own notes. `core/` is the database repository (urdr-db/database) as a git submodule pinned to one commit: read it, build from it, never edit files under it here. `extension/` is the VS Code extension (urdr-db/vs-code-extension), pinned the same way, whose editor files Studio imports as `@urdr/extension/…`: never edit them here either. Decisions named in comments (`studio-serving`, `offline-validation` and so on) are in `core/docs/decisions/`.
 
 ## Commands
 

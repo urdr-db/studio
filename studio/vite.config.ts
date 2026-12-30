@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -69,8 +69,10 @@ function offlineApp(): Plugin {
 export default defineConfig(({ mode }) => ({
   base: "./",
   plugins: [react(), offlineApp()],
+  // Editor code shared with the VS Code extension, from its pinned checkout.
+  resolve: { alias: { "@urdr/extension": resolve(import.meta.dirname, "../extension/extension/src") } },
   // The Guides page reads the user guide from docs/guide.
-  server: { fs: { allow: [".", "../core/clients/typescript", "../core/docs/guide"] } },
+  server: { fs: { allow: [".", "../core/clients/typescript", "../core/docs/guide", "../extension/extension"] } },
   // One bundle of about 700 kB (230 kB compressed): served locally, so
   // splitting it buys little. The offline app goes to its own folder.
   // The desktop app's build (ST-15) has its own folder too, which

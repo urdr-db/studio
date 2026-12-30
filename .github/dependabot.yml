@@ -2,7 +2,9 @@ version: 2
 updates:
   # The pinned database (core/): a daily pull request moves it to the
   # database's latest main, so Studio picks up client, validator and user
-  # guide changes. CI runs the browser tests against the new core.
+  # guide changes. CI runs the browser tests against the new core. The
+  # VS Code extension (extension/), whose editor files Studio uses, moves
+  # the same way.
   - package-ecosystem: gitsubmodule
     directory: /
     schedule:

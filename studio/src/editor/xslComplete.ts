@@ -13,7 +13,7 @@
 import type { Completion, CompletionSource } from "@codemirror/autocomplete";
 import type { OutlineAttribute, OutlineElement, SchemaOutline } from "@urdr/client";
 import { builtinCompletion, FUNCTIONS, functionCompletion, inCommentOrString } from "./xqueryComplete";
-import { XPATH, xslModule } from "./xslSymbols";
+import { plainAttribute, XPATH, xslModule } from "@urdr/extension/xsl-symbols.ts";
 
 export const XSLT_NS = "http://www.w3.org/1999/XSL/Transform";
 export const TEI_NS = "http://www.tei-c.org/ns/1.0";
@@ -242,9 +242,6 @@ export const XSLT_FUNCTIONS: ReadonlyArray<[string, number[]]> = [
   ["unparsed-entity-uri", [1, 2]],
 ];
 
-/** XSLT's attributes that hold names, not attribute value templates. */
-const NAME_ATTRIBUTES = new Set(["name", "mode", "as", "href", "use-attribute-sets", "version", "exclude-result-prefixes", "extension-element-prefixes"]);
-
 /** The open attribute value before the cursor: the element's name, the
  * attribute's, and what is typed. */
 const OPEN_VALUE = /<([A-Za-z_][\w:.-]*)(?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s+([^\s=>/]+)\s*=\s*(["'])([^"'<]*)$/;
@@ -272,7 +269,7 @@ export function placeAt(text: string, pos: number): { expr: string } | { names: 
   const v = value!.replace(/\{\{|\}\}/g, "  ");
   const open = v.lastIndexOf("{");
   if (open < 0 || v.indexOf("}", open) >= 0) return undefined;
-  if (isXsl && NAME_ATTRIBUTES.has(attribute!)) return undefined;
+  if (isXsl && plainAttribute(local, attribute!)) return undefined;
   return { expr: value!.slice(open + 1) };
 }
 

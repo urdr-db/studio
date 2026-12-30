@@ -9,6 +9,8 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "paths": { "@urdr/extension/*": ["../extension/extension/src/*"] },
     "isolatedModules": true,
     "skipLibCheck": true,
     "types": ["vite/client"]

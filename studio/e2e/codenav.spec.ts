@@ -10,6 +10,7 @@ import { PASSWORD } from "./server";
 const XSL = 'xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:f="urn:f"';
 const LIB_XSL = `<xsl:stylesheet version="3.0" ${XSL}><xsl:function name="f:twice"><xsl:param name="n"/><xsl:sequence select="$n * 2"/></xsl:function><xsl:template name="greet">Hi</xsl:template></xsl:stylesheet>`;
 const MAIN_XSL = `<xsl:stylesheet version="3.0" ${XSL}><xsl:include href="lib.xsl"/><xsl:variable name="x" select="f:twice(2)"/><xsl:template match="/"><xsl:value-of select="$x"/><xsl:call-template name="greet"/><xsl:value-of select="f:twice($x)"/></xsl:template></xsl:stylesheet>`;
+const ARROW_XSL = `<xsl:stylesheet version="3.0" ${XSL}><xsl:function name="f:add"><xsl:param name="a"/><xsl:sequence select="$a"/></xsl:function><xsl:function name="f:add"><xsl:param name="a"/><xsl:param name="b"/><xsl:sequence select="$a + $b"/></xsl:function><xsl:variable name="tag" select="'p'"/><xsl:template match="/"><xsl:element name="{$tag}"/><xsl:value-of select="1 => f:add(2)"/></xsl:template></xsl:stylesheet>`;
 const LIB_XQ = `module namespace m = "urn:m"; declare function m:square($n) { $n * $n };`;
 const MAIN_XQ = `import module namespace m = "urn:m" at "lib.xqm"; declare variable $v := 3; m:square($v) + $v`;
 
@@ -25,6 +26,7 @@ async function login(page: Page) {
     await c.createCollection("codenav", "nav");
     await c.storeDocument("codenav", "nav/lib.xsl", LIB_XSL);
     await c.storeDocument("codenav", "nav/main.xsl", MAIN_XSL);
+    await c.storeDocument("codenav", "nav/arrow.xsl", ARROW_XSL);
     await c.storeBinary("codenav", "nav/lib.xqm", LIB_XQ);
     await c.storeBinary("codenav", "nav/main.xq", MAIN_XQ);
   }
@@ -120,6 +122,23 @@ test("stylesheets: the Outline, go to a variable or function across an include, 
   await page.keyboard.press("F12");
   await expect(page.getByRole("tab", { name: /lib\.xsl/ })).toHaveAttribute("aria-selected", "true");
   await expect(status).toContainText(endOf(LIB_XSL, 'name="greet'));
+});
+
+test("stylesheets: a function called with =>, and a variable in the name of xsl:element", async ({ page }) => {
+  await login(page);
+  await open(page, "arrow.xsl", "Open as stylesheet");
+  await expect(page.getByRole("textbox", { name: "Document" })).toContainText("f:add");
+  const status = page.locator(".statusline");
+
+  // The value before the arrow is the first argument, so this calls the
+  // function with two parameters.
+  await caret(page, "Document", ARROW_XSL, "=> f:add");
+  await page.keyboard.press("F12");
+  await expect(status).toContainText(endOf(ARROW_XSL, 'name="f:add', 1));
+
+  await caret(page, "Document", ARROW_XSL, "{$tag");
+  await page.keyboard.press("F12");
+  await expect(status).toContainText(endOf(ARROW_XSL, 'name="tag'));
 });
 
 test("XQuery: the Outline, go to a function of an imported module, find a variable's references", async ({ page }) => {

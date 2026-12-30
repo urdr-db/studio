@@ -78,6 +78,14 @@ test("edits, checks, formats and saves a stored document", async ({ page }) => {
   const formatted = ['<letters>', '  <letter n="1">', "    <p>Dear <persName>Haller</persName>, thanks.</p>", "  </letter>", "</letters>"].join("\n");
   await expect.poll(() => editor(page).evaluate((el) => (el as HTMLElement).innerText.trimEnd())).toBe(formatted.trimEnd());
 
+  // Tags are tidied, and a blank line between elements is kept.
+  await typeAll(page, "<letters><letter  n = '1' /> \n\n<letter n=\"2\"/></letters>");
+  await page.getByRole("button", { name: "Format" }).click();
+  await expect
+    .poll(() => editor(page).evaluate((el) => [...el.querySelectorAll(".cm-line")].map((l) => l.textContent)))
+    .toEqual(["<letters>", '  <letter n="1"/>', "", '  <letter n="2"/>', "</letters>"]);
+  await typeAll(page, formatted);
+
   // Saved: the server has the new text, and the tab is clean again.
   await page.keyboard.press(`${mod}+S`);
   await expect(page.locator(".statusline")).toContainText("Saved");

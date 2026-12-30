@@ -8,6 +8,7 @@ The web app, offline app and desktop app for [Urdr](https://github.com/urdr-db/d
 | `desktop/` | Studio in a Tauri window for macOS, Windows and Linux. See `desktop/README.md`. |
 | `docs/` | Studio's architecture, design language, running and desktop notes. |
 | `core/` | The database repository, [urdr-db/database](https://github.com/urdr-db/database), as a git submodule pinned to one commit. |
+| `extension/` | The [VS Code extension](https://github.com/urdr-db/vs-code-extension), as a pinned git submodule: Studio's editor uses some of its files (`docs/architecture.md`). |
 | `Dockerfile` | Studio from this checkout layered onto a published server image. |
 
 ## Why `core/`
@@ -30,7 +31,7 @@ cd studio
 cd studio && npm ci && npm run dev     # http://localhost:5173
 ```
 
-In an existing clone, `git submodule update --init` fetches `core/`. `npm run design` runs Studio with no server and no Rust (design mode). A full build (`npm run build`) also builds the schema validator, which needs Rust; see `studio/README.md`.
+In an existing clone, `git submodule update --init` fetches `core/` and `extension/`. `npm run design` runs Studio with no server and no Rust (design mode). A full build (`npm run build`) also builds the schema validator, which needs Rust; see `studio/README.md`.
 
 ## Versions and releases
 

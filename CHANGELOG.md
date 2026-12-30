@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Stylesheets: Go to Definition and Find References count the arguments of a function called with `=>` rightly, and find the variables used in the `name` of `xsl:element` and `xsl:attribute` and in the `href` of `xsl:result-document`, where they are suggested too. Find References also lists the `xsl:with-param`s that set a parameter.
+- **Format** tidies tags (one space before each attribute, none around `=`, double quotes) and keeps a blank line between elements.
+- Studio uses the VS Code extension's own files for navigation and formatting, from its repository pinned at `extension/`, instead of copies. After pulling, run `git submodule update --init`.
+
 ## 0.8.0
 
 - Anyone who manages a database can check its indexes: **Check indexes** in the database's menu in Browse compares every index with the documents and lists what does not match, without changing anything. A check can be stopped. It needs database 0.7.0 or later (protocol 1.21); with an older server the menu does not offer it (#18).

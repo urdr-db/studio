@@ -1,3 +1,6 @@
 [submodule "core"]
 	path = core
 	url = https://github.com/urdr-db/database.git
+[submodule "extension"]
+	path = extension
+	url = https://github.com/urdr-db/vs-code-extension.git
