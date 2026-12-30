@@ -17,6 +17,7 @@ import { Guides } from "./screens/Guides";
 import { Home } from "./screens/Home";
 import type { SavedServer } from "./lib/servers";
 import { Logs } from "./screens/Logs";
+import { Contents, type ContentsPlace } from "./screens/Contents";
 import { TextSearch, type SearchPlace } from "./screens/TextSearch";
 import { TAB_LANGUAGES, Workbench, type LanguagePick, type OpenRequest } from "./screens/Workbench";
 import { Select } from "./components/Select";
@@ -192,6 +193,13 @@ export function App() {
   const [searchFor, setSearchFor] = useState<SearchPlace & { n: number }>();
   const [searchedAt, setSearchedAt] = useState<SearchPlace>();
   const [searched, setSearched] = useState(false);
+  // What is inside a collection, kept while other pages show, so that it
+  // is not counted again.
+  const [contents, setContents] = useState<ContentsPlace & { count: boolean; n: number }>();
+  const lookInside = (database: string, collection: string, count: boolean) => {
+    setContents((c) => (!count && c?.database === database && c.collection === collection ? c : { database, collection, count, n: (c?.n ?? 0) + 1 }));
+    setPage("contents");
+  };
   // The browser loads on its first visit and then keeps its place.
   const [browsed, setBrowsed] = useState(false);
   useEffect(() => {
@@ -280,6 +288,7 @@ export function App() {
     // address that named a place there).
     setBrowsed(page === "browse");
     setSearched(page === "search");
+    setContents((c) => (page === "contents" ? c : undefined));
     setPerms(UNKNOWN);
     if (session) void loadPermissions(session.client).then(setPerms);
     // Only a new session resets Browse; `page` is read as it is now.
@@ -418,6 +427,7 @@ export function App() {
     page,
     ...(page === "browse" && browseAt ? browseAt : {}),
     ...(page === "search" && searchedAt ? { database: searchedAt.database, path: searchedAt.collection, text: searchedAt.text } : {}),
+    ...(page === "contents" && contents ? { database: contents.database, path: contents.collection } : {}),
     ...(page === "guides" && guideAt ? { guide: guideAt } : {}),
   });
   // While Studio gets to the place Back or Forward chose, it passes through
@@ -462,6 +472,7 @@ export function App() {
     setPage(r.page);
     if (r.page === "browse" && r.database) setGoto((g) => ({ database: r.database!, path: r.path ?? "", document: r.document, n: (g?.n ?? 0) + 1 }));
     if (r.page === "search" && r.database) setSearchFor((x) => ({ database: r.database, collection: r.path, text: r.text, n: (x?.n ?? 0) + 1 }));
+    if (r.page === "contents" && r.database) lookInside(r.database, r.path ?? "", false);
     if (r.page === "guides" && r.guide) setGuide((g) => ({ file: r.guide!, n: (g?.n ?? 0) + 1 }));
   };
   const goRef = useRef(go);
@@ -525,7 +536,7 @@ export function App() {
     setOffline(false);
   };
   // Without a server only the pages that work offline show.
-  const shown = !session && (page === "browse" || page === "search" || page === "admin" || page === "logs") ? "projects" : page;
+  const shown = !session && (page === "browse" || page === "search" || page === "contents" || page === "admin" || page === "logs") ? "projects" : page;
 
   return (
     <>
@@ -581,7 +592,7 @@ export function App() {
           </button>
           {session && (
             <>
-              <button type="button" className="item" aria-label="Browse" title="Browse" aria-current={page === "browse" ? "page" : undefined} onClick={() => setPage("browse")}>
+              <button type="button" className="item" aria-label="Browse" title="Browse" aria-current={page === "browse" || page === "contents" ? "page" : undefined} onClick={() => setPage("browse")}>
                 <Icon name="db" size={18} />
               </button>
               <button type="button" className="item" aria-label="Search" title="Search" aria-current={page === "search" ? "page" : undefined} onClick={() => setPage("search")}>
@@ -686,6 +697,7 @@ export function App() {
                 setOpen((o) => ({ stylesheet: true, context, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));
                 setPage("query");
               }}
+              onContents={(database, collection) => lookInside(database, collection, true)}
               onContext={(context) => {
                 setOpen((o) => ({ context, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));
                 setPage("query");
@@ -698,6 +710,11 @@ export function App() {
                 setPage("query");
               }}
             />
+          </div>
+        )}
+        {session && contents && (
+          <div className="page" hidden={page !== "contents"}>
+            <Contents client={session.client} goto={contents} onBrowse={(p) => browse(p.database, p.collection)} onQuery={(text) => openQuery(text, null)} />
           </div>
         )}
         {session && searched && (

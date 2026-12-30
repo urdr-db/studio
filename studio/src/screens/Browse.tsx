@@ -137,6 +137,8 @@ export interface BrowseProps {
   client: Client;
   perms: Permissions;
   onQuery(text: string, context: DocumentRef | null): void;
+  /** Counts which elements and attributes a place holds, on a page of its own. */
+  onContents?(database: string, collection: string): void;
   /** Makes a document the context of the current query tab. */
   onContext(ref: DocumentRef): void;
   /** Opens a document in a document tab of the workbench; a stored query
@@ -160,7 +162,7 @@ export interface BrowseProps {
   manage?: boolean;
 }
 
-export function Browse({ client, perms, onQuery, onContext, onEdit, onTransform, goto, project, onOpenFile, onLocation, manage: manageMode = true }: BrowseProps) {
+export function Browse({ client, perms, onQuery, onContents, onContext, onEdit, onTransform, goto, project, onOpenFile, onLocation, manage: manageMode = true }: BrowseProps) {
   const [checking, setChecking] = useState<CheckTarget>();
   const [databases, setDatabases] = useState<string[]>();
   const [treeError, setTreeError] = useState<string>();
@@ -552,6 +554,7 @@ export function Browse({ client, perms, onQuery, onContext, onEdit, onTransform,
     return [
       !bar && { label: "Open", onSelect: () => void show(p) },
       !bar && { label: `Query this ${p.path ? "collection" : "database"}`, onSelect: () => onQuery(collectionQuery(p), null) },
+      !!onContents && { label: `What's in this ${p.path ? "collection" : "database"}`, onSelect: () => onContents(p.database, p.path) },
       { label: "Check against schema…", onSelect: () => setChecking({ ...p, document: false }) },
       { label: foldersSupported() ? "Export to folder…" : "Export as zip", onSelect: () => void exportPlace(p) },
       "-",

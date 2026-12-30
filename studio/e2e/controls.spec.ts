@@ -46,6 +46,7 @@ test("a document's right-click menu lists its actions, and Delete asks first", a
   await expect(menu(page).getByRole("menuitem")).toHaveText([
     "Open",
     "Query this database",
+    "What's in this database",
     "Check against schema…",
     "Export to folder…",
     "New collection…",

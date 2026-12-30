@@ -8,16 +8,17 @@
 //   #/home  #/query  #/projects  #/admin  #/logs
 //   #/browse  #/browse/<database>/<collection path>?doc=<name>
 //   #/search  #/search/<database>/<collection path>?q=<words>
+//   #/contents/<database>/<collection path>
 //   #/guides/<file>
 
-export type Page = "home" | "query" | "projects" | "browse" | "search" | "admin" | "logs" | "guides";
+export type Page = "home" | "query" | "projects" | "browse" | "search" | "contents" | "admin" | "logs" | "guides";
 
-const PAGES: readonly Page[] = ["home", "query", "projects", "browse", "search", "admin", "logs", "guides"];
+const PAGES: readonly Page[] = ["home", "query", "projects", "browse", "search", "contents", "admin", "logs", "guides"];
 
 export interface Route {
   page: Page;
   /** Browse: the database, collection and document shown. Search: the
-   * database and collection searched. */
+   * database and collection searched. Contents: those counted. */
   database?: string;
   path?: string;
   document?: string;
@@ -39,6 +40,7 @@ export function toHash(route: Route): string {
     const where = [route.database, route.path].filter(Boolean).map((s) => enc(s!)).join("/");
     return `#/search/${where}${route.text ? `?q=${encodeURIComponent(route.text)}` : ""}`;
   }
+  if (route.page === "contents" && route.database) return `#/contents/${[route.database, route.path].filter(Boolean).map((s) => enc(s!)).join("/")}`;
   if (route.page === "guides" && route.guide) return `#/guides/${enc(route.guide)}`;
   return `#/${route.page}`;
 }
@@ -62,6 +64,7 @@ export function fromHash(hash: string): Route | undefined {
     const text = new URLSearchParams(m[3] ?? "").get("q") ?? undefined;
     return { page, database: rest[0], path: rest.slice(1).join("/"), ...(text ? { text } : {}) };
   }
+  if (page === "contents") return rest.length ? { page, database: rest[0], path: rest.slice(1).join("/") } : { page: "browse" };
   if (page === "guides" && rest.length) return { page, guide: rest.join("/") };
   return { page };
 }
