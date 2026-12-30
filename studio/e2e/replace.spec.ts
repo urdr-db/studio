@@ -75,19 +75,19 @@ const server = () =>
   });
 
 let db: Client;
-const now = (path: string) => db.retrieveDocumentText("ports", path);
+const now = (path: string) => db.retrieveDocumentText("quays", path);
 
 test.describe("the dialog", () => {
   test.beforeEach(async () => {
     db = await server();
-    await db.dropDatabase("ports").catch(() => undefined);
-    await db.createDatabase("ports");
-    for (const c of ["letters", "letters/old", "logs"]) await db.createCollection("ports", c);
-    await db.storeDocument("ports", "letters/one.xml", ONE);
-    await db.storeDocument("ports", "letters/two.xml", TWO);
-    await db.storeDocument("ports", "letters/old/three.xml", DEEP);
-    await db.storeDocument("ports", "letters/other.xml", OTHER);
-    await db.storeDocument("ports", "logs/log.xml", TWO);
+    await db.dropDatabase("quays").catch(() => undefined);
+    await db.createDatabase("quays");
+    for (const c of ["letters", "letters/old", "logs"]) await db.createCollection("quays", c);
+    await db.storeDocument("quays", "letters/one.xml", ONE);
+    await db.storeDocument("quays", "letters/two.xml", TWO);
+    await db.storeDocument("quays", "letters/old/three.xml", DEEP);
+    await db.storeDocument("quays", "letters/other.xml", OTHER);
+    await db.storeDocument("quays", "logs/log.xml", TWO);
   });
   test.afterEach(() => db.close());
 
@@ -104,7 +104,7 @@ test.describe("the dialog", () => {
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(page.getByText("Connected", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Browse", exact: true }).click();
-    await page.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "ports" }).click();
+    await page.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "quays" }).click();
   }
   async function openDialog(page: Page) {
     await page.getByRole("row", { name: /letters Collection/ }).click({ button: "right" });
@@ -120,7 +120,7 @@ test.describe("the dialog", () => {
     const editor = page.getByRole("textbox", { name: "Document" });
     await expect(editor).toContainText("No harbor.");
     await page.getByRole("button", { name: "Browse", exact: true }).click();
-    await page.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "ports" }).click();
+    await page.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "quays" }).click();
     await openDialog(page);
 
     await dialog(page).getByLabel("Find", { exact: true }).fill("harbor");
@@ -164,7 +164,7 @@ test.describe("the dialog", () => {
     await expect(status(page)).toContainText("5 places");
     // A colleague saves the last one meanwhile.
     const theirs = TWO.replace("No", "Not one");
-    await db.storeDocument("ports", "letters/two.xml", theirs);
+    await db.storeDocument("quays", "letters/two.xml", theirs);
     await dialog(page).getByRole("button", { name: "Replace 5 places" }).click();
     await expect(dialog(page).getByRole("alert")).toContainText("Nothing was changed, because of letters/two.xml: it was changed since it was read");
     expect(await now("letters/one.xml")).toBe(ONE);
@@ -192,7 +192,7 @@ test.describe("the dialog", () => {
     await open(page);
     await page.getByRole("button", { name: "Search", exact: true }).first().click();
     const panel = page.getByRole("region", { name: "Search the texts" });
-    await choose(panel.getByRole("combobox", { name: "Database" }), "ports");
+    await choose(panel.getByRole("combobox", { name: "Database" }), "quays");
     await panel.getByLabel("Words to find").fill("safe");
     await panel.getByRole("button", { name: "Find and replace…" }).click();
     await expect(dialog(page).getByLabel("Find", { exact: true })).toHaveValue("safe");
@@ -205,7 +205,7 @@ test.describe("the dialog", () => {
     await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
     await expect(dialog(page).getByRole("alert")).toContainText("This is not a regular expression");
 
-    await db.storeDocument("ports", "logs/log.xml", letter(`<p>${"a".repeat(60)}!</p>`));
+    await db.storeDocument("quays", "logs/log.xml", letter(`<p>${"a".repeat(60)}!</p>`));
     await dialog(page).getByLabel("Find", { exact: true }).fill("(a+)+b");
     await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
     // The page still answers while the expression runs, and Stop ends it.
