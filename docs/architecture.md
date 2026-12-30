@@ -100,6 +100,11 @@ offer depends on the tab:
   stand in for those in both sources, in the name checks and in hovers;
   each is outlined by the validator, an ODD compiled first, and read
   again after half a minute at the earliest.
+- **Paths in query tabs** get the same names (`queryNames` in
+  `xslNames.ts`, on the extension's `suggestQueryNames`): the source of
+  query tabs (`xqueryComplete.ts`) puts them before the functions, and
+  leaves the keywords and variables out right after a slash. A name whose
+  prefix the query does not declare adds the declaration as it is taken.
 
 There is no language server process. The crates `urdr-xq-lsp` and
 `urdr-xq-fmt` are placeholders for a later one. Completion runs in the

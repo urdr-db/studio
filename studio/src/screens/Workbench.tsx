@@ -2077,8 +2077,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     });
   }
 
-  /** The schemas a stylesheet's project has of its own; undefined for a
-   * stylesheet that is in no project, or a project that has none. */
+  /** The schemas a stylesheet's or query's project has of its own; undefined
+   * for one that is in no project, or a project that has none. */
   async function ownSchemas(tab: Pick<StoredTab, "file">): Promise<OwnSchemas | undefined> {
     if (!tab.file) return undefined;
     const { schemas } = await xsltSettings(tab.file.project).catch(() => ({ schemas: {} }));
@@ -2169,7 +2169,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     language: () => (active.xpath || (active.file && fileKind(active.file.path) === "xpath") ? "xpath" : "xquery"),
     navigate: (v, what) => navigate(v, what),
     imported: async (text) => (/\bimport\s+module\b/.test(text) ? importedNames(moduleUri(active), text, stylesheetReader(active)) : []),
-    module: () => ({ uri: moduleUri(active), read: stylesheetReader(active) }),
+    module: () => ({ uri: moduleUri(active), read: stylesheetReader(active), own: () => ownSchemas(active), xpath: handlers.current.language?.() === "xpath" }),
     rename: (v) => renameName(v),
     lister,
   };
@@ -2783,7 +2783,6 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     const uses = modules.reduce((n, m) => n + m.changes.length, 0);
     const unsaved = modules.filter((m) => storedRef(m.uri)).length;
     onStatus(`Renamed in ${uses} ${uses === 1 ? "place" : "places"}${modules.length > 1 ? ` in ${modules.length} ${r.language === "xslt" ? "stylesheets" : "queries"}` : ""}${unsaved > 1 ? "; save each of them" : ""}`);
-    requestAnimationFrame(() => view.current?.focus());
   };
 
   // The Outline of a stylesheet or XQuery tab, from its text a moment
@@ -3481,7 +3480,11 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           label="New name"
           action="Rename"
           initial={renamingName.name}
-          onClose={() => setRenamingName(undefined)}
+          onClose={() => {
+            setRenamingName(undefined);
+            // Before the dialog is gone, so that no key is lost between.
+            view.current?.focus();
+          }}
           onSubmit={(name) => applyRename(renamingName, name)}
         />
       )}

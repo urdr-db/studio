@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- XQuery: in a path, the elements and attributes of the documents are suggested, for TEI and HTML from the schemas that come with Studio, or from a project's own schemas (**Schemas…** in the menu of one of its stylesheets). What may stand at that place comes first: after `//tei:app/`, in `//tei:app[…]`, or after `$a/` in `for $a in //tei:app`. `tei:` needs no declaration first: the name you take adds it.
 - XQuery: pointing at a function or variable says what it is: its arguments and types, where it is declared, and what the `(:~ … :)` comment before it says. While a call is typed, a box shows its arguments (**Ctrl+Shift+Space** opens it). **F2** renames a variable, parameter or function everywhere, also in imported modules and in the queries of the project or database that import them, which open in tabs. A rename that would change what the query does is refused, with the reason.
 - XQuery: a module imported by its place in the server (`at "/database/path"`) is found from any query tab, not only from a stored query, for suggestions, explanations and Go to Definition.
 - XQuery: Go to Definition, Find References and the Outline know exactly where each variable can be used, and no longer take text inside elements, such as the apostrophe in `<p>Don't</p>`, for code.
@@ -23,6 +24,7 @@
 - A previewed page with scripts says that they are off, and **Allow scripts in this preview** runs them, for that preview until it is closed. They can't reach Studio or the login. Not in the desktop app.
 - **Save as RELAX NG…** in the menu of a TEI ODD saves the schema it compiles to.
 - XQuery: the functions and variables of imported modules are suggested, and so are the functions of `file:`.
+- A dialog no longer takes the cursor back to its first field while you are in another one, or from the editor as it closes.
 - Home says what is in every database, not only in the first fifty.
 - XQuery: `doc("…/")` suggests a collection's documents also right after `collection("…/")` named the same collection.
 - Stylesheets of a project: **Schemas…** in the tab's menu picks the project's own schema (RELAX NG, XSD or ODD) for a namespace, in place of the TEI and HTML that come with Studio, for suggestions, hovers and checks of names.

@@ -366,3 +366,51 @@ test("the context form suggests databases, collections and documents as the user
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.locator(".result pre")).toHaveText("Haller");
 });
+
+test("suggests a schema's elements and attributes in a query's paths", async ({ page }) => {
+  await login(page);
+  // The prefix is not declared: the name taken declares it.
+  await query(page, "//tei:pers");
+  await expect(option(page, "tei:persName")).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.type("Name", { delay: 30 });
+  await take(page);
+  expect(await text(page, "Query")).toBe('declare namespace tei = "http://www.tei-c.org/ns/1.0";\n//tei:persName');
+
+  // What the schema allows in a variable's element comes first, what it
+  // does not have there after it.
+  await page.keyboard.press("ControlOrMeta+a");
+  const declared = 'declare namespace tei = "http://www.tei-c.org/ns/1.0"; ';
+  await page.getByRole("textbox", { name: "Query" }).fill(`${declared}for $a in //tei:app[@n = "1"] return $a`);
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("/");
+  await expect(list(page).getByRole("option").first()).toContainText("in <app>");
+  await expect(option(page, "tei:lem")).toBeVisible();
+  await page.keyboard.type("tei:le", { delay: 30 });
+  await expect(list(page).getByRole("option").first()).toContainText("tei:lem");
+  await take(page, "Tab");
+  expect(await text(page, "Query")).toBe(`${declared}for $a in //tei:app[@n = "1"] return $a/tei:lem`);
+
+  // Its attributes, and nothing else, after @.
+  await page.keyboard.type("/@");
+  await expect(option(page, "wit")).toBeVisible();
+  await expect(list(page).getByRole("option").first()).toContainText(/on <lem>| \| /);
+  await page.keyboard.type("wi", { delay: 30 });
+  await take(page);
+  expect(await text(page, "Query")).toBe(`${declared}for $a in //tei:app[@n = "1"] return $a/tei:lem/@wit`);
+
+  // Functions are still suggested where an expression starts, and after a
+  // slash.
+  await page.getByRole("textbox", { name: "Query" }).fill(`${declared}//tei:p/`);
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("stri", { delay: 30 });
+  await expect(option(page, "string")).toBeVisible();
+});
+
+test("suggests the names a query uses where no schema is known", async ({ page }) => {
+  await login(page);
+  await query(page, "//letter[@to]/date, ");
+  await page.keyboard.type("//", { delay: 30 });
+  await expect(option(page, "letter")).toContainText("used in this query");
+  await page.keyboard.type("letter/@", { delay: 30 });
+  await expect(option(page, "to")).toBeVisible();
+});

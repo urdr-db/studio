@@ -1,4 +1,4 @@
-// Names in stylesheet tabs: those that are not declared, those nothing
+// Names in stylesheet tabs, and in the paths of query tabs: those that are not declared, those nothing
 // uses, element and attribute names in XPath that the schema of the
 // documents doesn't have, the quick fixes for them, and the suggestions
 // inside XPath. All of it is the VS Code extension's own code
@@ -14,21 +14,28 @@ import { Index, type Outline } from "@urdr/extension/suggest.ts";
 import { nameTests, readNamespaces, unknownNames, type Inputs } from "@urdr/extension/xpath-names.ts";
 import type { Builtin, QuerySuggestion } from "@urdr/extension/xquery-complete.ts";
 import { suggestXslt } from "@urdr/extension/xsl-complete.ts";
+import { queryNamespaces, suggestQueryNames } from "@urdr/extension/xquery-names.ts";
 import { xslFixes } from "@urdr/extension/xsl-fixes.ts";
 import { undefinedNames, unusedNames, type LintProblem } from "@urdr/extension/xsl-lint.ts";
 import { parseModule, type ModuleReader } from "./codeNavigation";
 import { withGhost } from "./complete";
+import type { PathNames } from "./xqueryComplete";
 import type { Fix } from "./fixes";
 import { shippedOutline } from "./offlineCheck";
 import { shippedFile } from "./odd";
 import { ownSchema, type OwnSchemas } from "./ownSchemas";
 import { readDocs, type SchemaDocs } from "./schemaDocs";
+import { SCAN_LIMIT } from "./xmlComplete";
 import { SCHEMAS_SCHEME } from "./xslComplete";
 import { FUNCTIONS, functionCompletion, PREFIXES } from "./xqueryComplete";
 
 /** A stylesheet tab's address, what reads its modules, and its project's
  * own schemas; undefined for other documents. */
 export type StylesheetTab = () => { uri: string; read: ModuleReader; own?: () => Promise<OwnSchemas | undefined> } | undefined;
+
+/** A query tab's address, what reads the modules it imports, and its
+ * project's own schemas; `xpath` for an XPath expression. */
+export type QueryTab = () => { uri: string; read: ModuleReader; own?: () => Promise<OwnSchemas | undefined>; xpath?: boolean } | undefined;
 
 /** The engine's functions, as the extension's code takes them. */
 export const BUILTINS: readonly Builtin[] = FUNCTIONS.map((f) => ({
@@ -166,6 +173,32 @@ function completionOf(s: QuerySuggestion): Completion {
   // The text to insert is a snippet; only functions' use one.
   if (s.kind === "function") return functionCompletion(s.label, s.label, s.insert.endsWith("()"), s.detail ?? "", s.documentation, boost);
   return withGhost({ label: s.label, detail: s.detail, info: s.documentation, type: TYPES[s.kind], boost }, s.label);
+}
+
+/** The elements and attributes to suggest at `pos` of a query, from the
+ * schemas of the namespaces it declares. */
+export async function queryNames(query: QueryTab, text: string, pos: number): Promise<PathNames | undefined> {
+  const tab = query();
+  if (!tab || text.length > SCAN_LIMIT) return undefined;
+  const inputs = await inputsOf(queryNamespaces(text, pos), await tab.own?.());
+  const found = suggestQueryNames({ uri: tab.uri, text, module: parseModule("xquery")(text) }, pos, inputs);
+  // An XPath expression can't declare a prefix.
+  if (!found || (found.declare && tab.xpath)) return undefined;
+  const { declare } = found;
+  const options = found.names.map((n): Completion => {
+    const c: Completion = { label: n.label, detail: n.detail, info: n.documentation, type: TYPES[n.kind], boost: 3 - n.rank };
+    if (declare) {
+      c.apply = (view, _c, from, to) => {
+        view.dispatch({
+          changes: [{ from: declare.at, insert: declare.text }, { from, to, insert: n.label }],
+          selection: { anchor: from + declare.text.length + n.label.length },
+          userEvent: "input.complete",
+        });
+      };
+    }
+    return withGhost(c, n.label);
+  });
+  return { options, only: found.only, step: found.step };
 }
 
 /** The completion source inside the XPath of a stylesheet tab, and where

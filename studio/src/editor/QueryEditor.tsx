@@ -19,7 +19,8 @@ import { problemPopups } from "./problemCard";
 import type { SourceSpan } from "@urdr/client";
 import { hoverCone } from "./hoverCone";
 import { queryHovers } from "./xmlHover";
-import { argumentHints, type QueryTab } from "./xslHints";
+import { argumentHints } from "./xslHints";
+import { queryNames, type QueryTab } from "./xslNames";
 import { highlighter, xqueryLanguage } from "./highlight";
 import { completion } from "./complete";
 import { commonActions, editingKeys } from "./keys";
@@ -129,7 +130,7 @@ export interface EditorHandlers {
    * modules it imports. */
   navigate?(view: EditorView, what: "definition" | "references"): boolean;
   /** The query's address and what reads the modules it imports, for
-   * hovers and argument hints. */
+   * hovers, argument hints and the names in paths. */
   module?: QueryTab;
   /** Rename the function or variable at the cursor; false where there is
    * none. */
@@ -149,7 +150,13 @@ export function editorExtensions(handlers: { current: EditorHandlers }): Extensi
     // Problem dots, and every problem popup drawn as one card (problemCard.ts).
     problemPopups(),
     xqueryLanguage,
-    completion([xqueryCompletions(() => handlers.current.lister, async (text) => handlers.current.imported?.(text).catch(() => []) ?? [])]),
+    completion([
+      xqueryCompletions(
+        () => handlers.current.lister,
+        async (text) => handlers.current.imported?.(text).catch(() => []) ?? [],
+        (text, pos) => queryNames(() => handlers.current.module?.(), text, pos).catch(() => undefined),
+      ),
+    ]),
     liveCheck({
       get current() {
         return {

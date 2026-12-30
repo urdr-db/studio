@@ -8,10 +8,10 @@ import { load } from "@urdr/extension/code-nav.ts";
 import { readNamespaces } from "@urdr/extension/xpath-names.ts";
 import { hoverXslt, signatureHelp, type Hover, type SignatureHelp } from "@urdr/extension/xsl-hover.ts";
 import { hoverQuery, querySignature } from "@urdr/extension/xquery-hover.ts";
-import { loadModules, type ModuleLanguage, type ModuleReader } from "./codeNavigation";
+import { loadModules, type ModuleLanguage } from "./codeNavigation";
 import { el } from "./problemCard";
 import { SCAN_LIMIT } from "./xmlComplete";
-import { BUILTINS, inputsOf, parse, type StylesheetTab } from "./xslNames";
+import { BUILTINS, inputsOf, parse, type QueryTab, type StylesheetTab } from "./xslNames";
 
 /** What the name at `offset` of a stylesheet is: a function, template,
  * variable, key or mode, or an element or attribute of the documents it
@@ -22,9 +22,6 @@ export async function explainName(stylesheet: StylesheetTab, text: string, offse
   const modules = await load(tab.uri, text, tab.read, parse);
   return hoverXslt(modules, offset, undefined, BUILTINS, [], undefined, await inputsOf(readNamespaces(modules[0]!), await tab.own?.()));
 }
-
-/** A query tab's address, and what reads the modules it imports. */
-export type QueryTab = () => { uri: string; read: ModuleReader } | undefined;
 
 /** What the name at `offset` of a query is: a function or a variable. */
 export async function explainQueryName(query: QueryTab, text: string, offset: number): Promise<Hover | undefined> {
