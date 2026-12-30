@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import type { DocumentRef } from "@urdr/client";
 import { Icon } from "./components/Icon";
 import { Mark } from "./components/Mark";
@@ -27,6 +28,8 @@ import { openProjectId, setOpenProjectId } from "./lib/projects";
 import { forgetTabs } from "./lib/storage";
 import { DESIGN, OFFLINE_APP } from "./lib/app";
 import { fromHash, sameExceptDocument, toHash, type Route } from "./lib/route";
+
+const isMac = navigator.platform.startsWith("Mac");
 
 /** Ctrl+K's commands that pick the editor's keys (issue #666). */
 const keymapCommands: Command[] = PRESETS.map((p) => ({
@@ -315,6 +318,26 @@ export function App() {
     setSearchFor((x) => ({ ...place, n: (x?.n ?? 0) + 1 }));
     setPage("search");
   };
+  /** Shows the Search panel beside the editor. */
+  const searchBeside = (search: OpenRequest["search"]) => {
+    setOpen((o) => ({ search, context: null, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));
+    setPage("query");
+  };
+  const besideNow = useRef(searchBeside);
+  besideNow.current = searchBeside;
+  // Ctrl+Shift+F or ⇧⌘F from anywhere, as in other code editors.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "f" || !e.shiftKey || e.altKey || !(isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey)) return;
+      // Not over a dialog, nor before Studio is open.
+      if (!document.querySelector(".window") || document.querySelector(".scrim")) return;
+      e.preventDefault();
+      // At once, so that the next key is already typed in the panel.
+      flushSync(() => besideNow.current({}));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   const openGuide = (file: string) => {
     setGuide((g) => ({ file, n: (g?.n ?? 0) + 1 }));
     setPage("guides");
@@ -697,6 +720,7 @@ export function App() {
                 setOpen((o) => ({ stylesheet: true, context, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));
                 setPage("query");
               }}
+              onReplace={(database, collection) => searchBeside({ database, collection, replace: true })}
               onContents={(database, collection) => lookInside(database, collection, true)}
               onContext={(context) => {
                 setOpen((o) => ({ context, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));
@@ -723,6 +747,7 @@ export function App() {
               client={session.client}
               goto={searchFor}
               canWrite={(database, path) => perms.canWrite(database, path)}
+              onReplace={(database, collection, find) => searchBeside({ database, collection, find, replace: true })}
               onLocation={setSearchedAt}
               onOpen={(edit, at) => {
                 setOpen((o) => ({ edit, at, context: null, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));

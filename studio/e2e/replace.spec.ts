@@ -1,5 +1,6 @@
-// Find and replace in a collection: what is found and written, by the
-// library itself, and the dialog against a live server.
+// Search and replace: what is found and written, by the
+// library itself, and the Search panel beside the editor, in stored
+// documents and in a project's files.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -54,7 +55,7 @@ test("asks the server for a word only where it cannot miss a document", () => {
   expect(documentsQuery(q('"; drop'))).not.toContain("drop");
 });
 
-// ---------- the dialog ----------
+// ---------- the panel ----------
 
 const letter = (body: string) => `<TEI xmlns="http://www.tei-c.org/ns/1.0">
   <text><body>
@@ -77,7 +78,7 @@ const server = () =>
 let db: Client;
 const now = (path: string) => db.retrieveDocumentText("quays", path);
 
-test.describe("the dialog", () => {
+test.describe("the Search panel", () => {
   test.beforeEach(async () => {
     db = await server();
     await db.dropDatabase("quays").catch(() => undefined);
@@ -91,126 +92,237 @@ test.describe("the dialog", () => {
   });
   test.afterEach(() => db.close());
 
-  const dialog = (page: Page) => page.getByRole("dialog", { name: "Find and replace" });
-  const status = (page: Page) => dialog(page).locator(".buttons-aside");
+  const panel = (page: Page) => page.getByRole("region", { name: "Search and replace" });
+  const status = (page: Page) => panel(page).getByRole("status", { name: "Search status" });
+  const find = (page: Page) => panel(page).getByLabel("Find", { exact: true });
+  const by = (page: Page) => panel(page).getByLabel("Replace with");
+  const files = (page: Page) => panel(page).locator(".search-file .row");
+  const places = (page: Page) => panel(page).locator(".search-place .row");
+  const editor = (page: Page) => page.getByRole("textbox", { name: "Document" });
+  const project = (page: Page) => page.locator(".page:not([hidden])").getByRole("complementary", { name: "Project" });
 
   async function open(page: Page) {
     await page.goto("./");
-    await page.evaluate(() => localStorage.removeItem("urdr-studio.tabs"));
+    await page.evaluate(async () => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith("urdr-studio.tabs") || k.startsWith("urdr-studio.project")) localStorage.removeItem(k);
+      await new Promise((resolve) => {
+        const req = indexedDB.deleteDatabase("urdr-studio");
+        req.onsuccess = req.onerror = req.onblocked = resolve;
+      });
+    });
     await page.reload();
     await page.getByLabel("Address").fill(`localhost:${process.env.URDR_PORT}`);
     await page.getByLabel("User").fill("admin");
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  }
+  async function browse(page: Page) {
     await page.getByRole("button", { name: "Browse", exact: true }).click();
     await page.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "quays" }).click();
   }
-  async function openDialog(page: Page) {
+  async function openPanel(page: Page) {
+    await browse(page);
     await page.getByRole("row", { name: /letters Collection/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Find and replace…" }).click();
+    await expect(panel(page).getByRole("combobox", { name: "Search in" })).toContainText("quays");
+    await expect(panel(page).getByRole("combobox", { name: "Collection to search" })).toContainText("letters");
+  }
+  /** Looks for `text` in stored documents: when asked, by Enter. */
+  async function look(page: Page, text: string) {
+    await find(page).fill(text);
+    await find(page).press("Enter");
+  }
+  async function replaceAll(page: Page) {
+    await panel(page).getByRole("button", { name: "Replace all", exact: true }).click();
+    await page.getByRole("dialog", { name: "Replace all" }).getByRole("button", { name: /^(Replace|Delete)$/ }).click();
   }
 
-  test("shows every place, leaves out what is unticked, saves, and puts back", async ({ page }) => {
+  test("lists every place in a collection, leaves out what is taken off, saves, and puts back", async ({ page }) => {
     await open(page);
     // A tab with one of the documents, to see it follow.
+    await browse(page);
     await page.getByRole("row", { name: /letters Collection/ }).click();
     await page.getByRole("row", { name: /two\.xml/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Edit as XML" }).click();
-    const editor = page.getByRole("textbox", { name: "Document" });
-    await expect(editor).toContainText("No harbor.");
-    await page.getByRole("button", { name: "Browse", exact: true }).click();
-    await page.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "quays" }).click();
-    await openDialog(page);
+    await expect(editor(page)).toContainText("No harbor.");
+    await openPanel(page);
 
-    await dialog(page).getByLabel("Find", { exact: true }).fill("harbor");
-    await dialog(page).getByLabel("Find", { exact: true }).press("Enter");
+    await look(page, "harbor");
     // The attribute is not text, and the log is in another collection.
-    await expect(status(page)).toHaveText("5 places in 3 documents, of 4 here");
-    await dialog(page).getByLabel("Replace with").fill("harbour");
-    await expect(dialog(page).locator("ins").first()).toHaveText("harbour");
+    await expect(status(page)).toHaveText("5 places in 3 documents");
+    await by(page).fill("harbour");
+    await expect(panel(page).locator("ins").first()).toHaveText("harbour");
     expect(await now("letters/one.xml")).toBe(ONE);
 
     // One place of one document, and one whole document, stay.
-    await dialog(page).getByRole("checkbox", { name: "Line 3" }).nth(1).uncheck();
-    await dialog(page).getByRole("checkbox", { name: "letters/old/three.xml" }).uncheck();
-    await dialog(page).getByRole("button", { name: "Replace 3 places" }).click();
-    await expect(dialog(page).getByText("Replaced 3 places in 2 documents.")).toBeVisible();
+    await panel(page).getByRole("button", { name: "Leave out line 3 of letters/one.xml" }).first().click();
+    await panel(page).getByRole("button", { name: "Leave out letters/old/three.xml" }).click();
+    await expect(status(page)).toHaveText("3 places in 2 documents");
+    await replaceAll(page);
+    await expect(panel(page).getByText("Replaced 3 places in 2 documents.")).toBeVisible();
     expect(await now("letters/one.xml")).toBe(ONE.replace("a harbor", "a harbour").replace(">harbors", ">harbours"));
     expect(await now("letters/two.xml")).toBe(TWO.replace("harbor", "harbour"));
     expect(await now("letters/old/three.xml")).toBe(DEEP);
     expect(await now("logs/log.xml")).toBe(TWO);
+    await expect(editor(page)).toContainText("No harbour.");
 
-    await dialog(page).getByRole("button", { name: "Undo" }).click();
-    await expect(dialog(page).getByText("Put back 2 documents as they were.")).toBeVisible();
+    await panel(page).getByRole("button", { name: "Undo" }).click();
+    await expect(panel(page).getByText("Put back 2 documents.")).toBeVisible();
     expect(await now("letters/one.xml")).toBe(ONE);
     expect(await now("letters/two.xml")).toBe(TWO);
+    await expect(editor(page)).toContainText("No harbor.");
 
-    // Again, and the open tab shows it.
-    await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
-    await dialog(page).getByRole("button", { name: "Replace 5 places" }).click();
-    await expect(dialog(page).getByText("Replaced 5 places in 3 documents.")).toBeVisible();
-    await dialog(page).getByRole("button", { name: "Close", exact: true }).last().click();
-    await page.getByRole("button", { name: "Query", exact: true }).first().click();
-    await expect(editor).toContainText("No harbour.");
+    // Again, and one place alone: the list follows, the one left out stays.
+    await look(page, "harbor");
+    await expect(status(page)).toHaveText("5 places in 3 documents");
+    await panel(page).getByRole("button", { name: "Leave out line 3 of letters/one.xml" }).nth(1).click();
+    await panel(page).getByRole("button", { name: "Replace line 3 of letters/one.xml" }).first().click();
+    await expect(panel(page).getByText("Replaced 1 place in 1 document.")).toBeVisible();
+    // "harbour" is no "harbor", and the second one is still left out.
+    await expect(status(page)).toHaveText("3 places in 3 documents");
+    expect(await now("letters/one.xml")).toBe(ONE.replace("Harbor", "harbour"));
+
+    // A click opens a document that is not open yet, at the place.
+    await places(page).filter({ hasText: "\u017Fafe" }).click();
+    await expect(editor(page)).toContainText("\u017Fafe harbor");
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("harbor");
   });
 
   test("changes nothing at all when one document cannot be saved", async ({ page }) => {
     await open(page);
-    await openDialog(page);
-    await dialog(page).getByLabel("Find", { exact: true }).fill("harbor");
-    await dialog(page).getByLabel("Replace with").fill("port");
-    await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
-    await expect(status(page)).toContainText("5 places");
+    await openPanel(page);
+    await by(page).fill("port");
+    await look(page, "harbor");
+    await expect(status(page)).toHaveText("5 places in 3 documents");
     // A colleague saves the last one meanwhile.
     const theirs = TWO.replace("No", "Not one");
     await db.storeDocument("quays", "letters/two.xml", theirs);
-    await dialog(page).getByRole("button", { name: "Replace 5 places" }).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("Nothing was changed, because of letters/two.xml: it was changed since it was read");
+    await replaceAll(page);
+    await expect(panel(page).getByRole("alert")).toContainText("Nothing was changed, because of letters/two.xml: it was changed since it was read");
     expect(await now("letters/one.xml")).toBe(ONE);
     expect(await now("letters/two.xml")).toBe(theirs);
 
     // The whole source: a change that breaks the tags is refused.
-    await dialog(page).getByRole("radio", { name: "Whole XML" }).click();
-    await dialog(page).getByLabel("Find", { exact: true }).fill("<hi>");
-    await dialog(page).getByLabel("Replace with").fill("<ref>");
-    await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
-    await dialog(page).getByRole("button", { name: "Replace 1 place" }).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("letters/one.xml: it would no longer be well-formed XML. Line 3");
+    await choose(panel(page).getByRole("combobox", { name: "Look at" }), "Everything");
+    await by(page).fill("<ref>");
+    await look(page, "<hi>");
+    await replaceAll(page);
+    await expect(panel(page).getByRole("alert")).toContainText("letters/one.xml: it would no longer be well-formed XML. Line 3");
     expect(await now("letters/one.xml")).toBe(ONE);
 
-    // Without that document, the rest can go.
-    await dialog(page).getByRole("radio", { name: "Attribute values" }).click();
-    await dialog(page).getByLabel("Find", { exact: true }).fill("HARBOR");
-    await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
-    await dialog(page).getByRole("button", { name: "Replace 1 place" }).click();
-    await expect(dialog(page).getByText("Replaced 1 place in 1 document.")).toBeVisible();
+    // Attribute values, with what is markup written as a reference.
+    await choose(panel(page).getByRole("combobox", { name: "Look at" }), "Attribute values");
+    await look(page, "HARBOR");
+    await expect(status(page)).toHaveText("1 place in 1 document");
+    await replaceAll(page);
+    await expect(panel(page).getByText("Replaced 1 place in 1 document.")).toBeVisible();
     expect(await now("letters/one.xml")).toBe(ONE.replace('rend="harbor"', 'rend="&lt;ref>"'));
   });
 
   test("opens from the Search page, finds the long s, and stops an endless expression", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Search", exact: true }).first().click();
-    const panel = page.getByRole("region", { name: "Search the texts" });
-    await choose(panel.getByRole("combobox", { name: "Database" }), "quays");
-    await panel.getByLabel("Words to find").fill("safe");
-    await panel.getByRole("button", { name: "Find and replace…" }).click();
-    await expect(dialog(page).getByLabel("Find", { exact: true })).toHaveValue("safe");
-    await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
-    await expect(status(page)).toHaveText("1 place in 1 document, of 5 here");
-    await expect(dialog(page).locator("del")).toHaveText("\u017Fafe");
+    const texts = page.getByRole("region", { name: "Search the texts" });
+    await choose(texts.getByRole("combobox", { name: "Database" }), "quays");
+    await texts.getByLabel("Words to find").fill("safe");
+    await texts.getByRole("button", { name: "Find and replace…" }).click();
+    await expect(find(page)).toHaveValue("safe");
+    await find(page).press("Enter");
+    await expect(status(page)).toHaveText("1 place in 1 document");
+    await expect(panel(page).locator("del")).toHaveText("\u017Fafe");
 
-    await dialog(page).getByRole("checkbox", { name: "Regular expression" }).check();
-    await dialog(page).getByLabel("Find", { exact: true }).fill("(");
-    await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("This is not a regular expression");
+    await panel(page).getByRole("button", { name: "Regular expression" }).click();
+    await look(page, "(");
+    await expect(panel(page).getByRole("alert")).toContainText("This is not a regular expression");
 
     await db.storeDocument("quays", "logs/log.xml", letter(`<p>${"a".repeat(60)}!</p>`));
-    await dialog(page).getByLabel("Find", { exact: true }).fill("(a+)+b");
-    await dialog(page).getByRole("button", { name: "Find", exact: true }).click();
+    await look(page, "(a+)+b");
     // The page still answers while the expression runs, and Stop ends it.
-    await dialog(page).getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toContainText("Only a search that finished can replace");
-    await expect(dialog(page).getByRole("button", { name: "Replace", exact: true })).toBeDisabled();
+    await panel(page).getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toContainText("Stopped before the end");
+    await expect(panel(page).getByRole("button", { name: "Replace all", exact: true })).toHaveCount(0);
+  });
+
+  test("searches and replaces in a project as one types, in open files and closed ones", async ({ page }) => {
+    await open(page);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Projects", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await page.getByRole("button", { name: "New project" }).first().click();
+    await dialog.getByLabel("Name").fill("Coast");
+    await dialog.getByRole("radio", { name: "This browser" }).click();
+    await dialog.getByRole("button", { name: "Create" }).click();
+    const file = async (name: string, kind: string, text: string) => {
+      await project(page).getByRole("button", { name: "New file" }).click();
+      await dialog.getByLabel("Name").fill(name);
+      await dialog.getByRole("radiogroup", { name: "Kind" }).getByRole("radio", { name: kind, exact: true }).click();
+      await dialog.getByRole("button", { name: "Create" }).click();
+      await expect(dialog).toHaveCount(0);
+      const box = page.getByRole("textbox", { name: kind === "XML" ? "Document" : "Query" });
+      await box.click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.insertText(text);
+    };
+    await file("count", "XQuery", 'count(//p[. = "harbor"])');
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.locator(".statusline")).toContainText("Kept in the project");
+    await page.getByRole("tab", { name: "count.xq" }).click({ button: "middle" });
+    await expect(page.getByRole("tab", { name: "count.xq" })).toHaveCount(0);
+    await project(page).getByRole("button", { name: "New folder" }).click();
+    await dialog.getByLabel(/^In /).or(dialog.getByLabel("Name")).first().fill("letters");
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await file("one", "XML", ONE);
+
+    // From anywhere, for what is selected; found while typing, with no Enter.
+    await page.keyboard.press("ControlOrMeta+Shift+f");
+    // The very next key already goes to the panel, not into the file.
+    await page.keyboard.type("harbor");
+    await expect(find(page)).toHaveValue("harbor");
+    await expect(status(page)).toHaveText("5 places in 2 files");
+    await expect(files(page)).toHaveCount(2);
+    // Only one folder.
+    await choose(panel(page).getByRole("combobox", { name: "Search in" }), "letters");
+    await expect(status(page)).toHaveText("4 places in 1 file");
+    await choose(panel(page).getByRole("combobox", { name: "Search in" }), "Coast");
+
+    // A click opens the closed file at the place.
+    await places(page).first().click();
+    await expect(page.getByRole("tab", { name: "count.xq" })).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("harbor");
+    await page.getByRole("tab", { name: "count.xq" }).click({ button: "middle" });
+
+    // One file open, one closed: both are changed, and both put back.
+    await panel(page).getByRole("button", { name: "Replace", exact: true }).click();
+    await by(page).fill("port");
+    await replaceAll(page);
+    await expect(panel(page).getByText("Replaced 5 places in 2 files.")).toBeVisible();
+    await expect(status(page)).toHaveText("Nothing found in 2 files");
+    await expect(editor(page)).toContainText('rend="port"');
+    await find(page).fill("port");
+    await expect(status(page)).toHaveText("5 places in 2 files");
+    await find(page).fill("harbor");
+    await expect(status(page)).toHaveText("Nothing found in 2 files");
+    await editor(page).click();
+    await page.keyboard.press("ControlOrMeta+z");
+    // What is typed in an open file is found, saved or not.
+    await expect(status(page)).toHaveText("4 places in 1 file");
+    await panel(page).getByRole("button", { name: "Whole word" }).click();
+    await expect(status(page)).toHaveText("3 places in 1 file");
+    await panel(page).getByRole("button", { name: "Whole word" }).click();
+    await expect(status(page)).toHaveText("4 places in 1 file");
+    await replaceAll(page);
+    await expect(panel(page).getByText("Replaced 4 places in 1 file.")).toBeVisible();
+    await panel(page).getByRole("button", { name: "Undo" }).click();
+    await expect(panel(page).getByText("Put back 1 file.")).toBeVisible();
+    await expect(editor(page)).toContainText('rend="harbor"');
+
+    // The files are a click away, and the search is still there after.
+    const side = page.getByRole("tablist", { name: "Side panel" });
+    await side.getByRole("tab", { name: "Files" }).click();
+    await expect(page.getByRole("tree", { name: "Project files" })).toBeVisible();
+    await expect(panel(page)).toBeHidden();
+    await side.getByRole("tab", { name: "Search" }).click();
+    await expect(find(page)).toHaveValue("harbor");
+    await expect(files(page)).toHaveCount(1);
   });
 });

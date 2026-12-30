@@ -277,3 +277,13 @@ export function documentsQuery(q: FindQuery): string {
 ${word === undefined ? "" : "declare variable $word external;\n"}let $all := collection($place)
 return (count($all), $all${test} ! string(document-uri(.)))`;
 }
+
+/** The edits that take `edits` back, in the text they made. */
+export function reversed(edits: Change["edits"]): Change["edits"] {
+  let shift = 0;
+  return edits.map((e) => {
+    const from = e.from + shift;
+    shift += e.insert.length - e.raw.length;
+    return { from, to: from + e.insert.length, raw: e.insert, insert: e.raw };
+  });
+}

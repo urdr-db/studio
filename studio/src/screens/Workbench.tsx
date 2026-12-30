@@ -59,7 +59,9 @@ import { RegistersDialog } from "../components/Registers";
 import { databaseRegisters, entriesOf, pointerTo, setDatabaseRegisters, storedEntries, type Entry, type RegisterSettings } from "../lib/registers";
 import type { RegisterSource } from "../editor/registerPicker";
 import { readStored, readToCompare } from "../lib/stored";
-import { onStoredChange } from "../lib/replace";
+import { NotReplaced, onStoredChange } from "../lib/replace";
+import { applyEdits, type Change } from "../lib/replaceFind";
+import { SearchPanel, type SearchRequest } from "../components/SearchPanel";
 import { Icon } from "../components/Icon";
 import { HeadButton } from "../components/PanelHead";
 import { Menu, MoreButton, useContextMenu, type MenuEntry } from "../components/Menu";
@@ -498,6 +500,8 @@ export interface OpenRequest {
   stylesheet?: boolean;
   /** A file of the open project to open, or to switch to if open. */
   file?: FileRef;
+  /** The Search panel to show, and what it should look for and where. */
+  search?: Omit<SearchRequest, "n">;
   /** Changes with every request. */
   n: number;
 }
@@ -1323,6 +1327,13 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   };
 
   const opened = useRef(0);
+  // Before the next key, which already belongs in the Search panel.
+  useLayoutEffect(() => {
+    if (!open?.search || open.n === opened.current) return;
+    opened.current = open.n;
+    showSearch(open.search);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     if (open && open.n !== opened.current) {
       opened.current = open.n;
@@ -2803,6 +2814,76 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     onStatus(`Renamed in ${uses} ${uses === 1 ? "place" : "places"}${modules.length > 1 ? ` in ${modules.length} ${r.language === "xslt" ? "stylesheets" : "queries"}` : ""}${unsaved > 1 ? "; save each of them" : ""}`);
   };
 
+  // ---------- the Search panel ----------
+
+  const [side, setSide] = useState<"files" | "search">("files");
+  const [searchFor, setSearchFor] = useState<SearchRequest>();
+  /** Shows the Search panel; without a word, for what is selected. */
+  function showSearch(what: Omit<SearchRequest, "n">) {
+    const s = view.current?.state;
+    const selected = s?.sliceDoc(s.selection.main.from, s.selection.main.to) ?? "";
+    const find = what.find ?? (what.database === undefined && selected.length <= 200 && !selected.includes("\n") ? selected : "");
+    setSide("search");
+    setSearchFor((r) => ({ ...what, find: find || undefined, n: (r?.n ?? 0) + 1 }));
+  }
+  const fileTab = (path: string) => tabsRef.current.find((t) => !t.loading && t.file?.project === project?.id && t.file?.path === path);
+  /** A project file's text as it is now: its tab's, if it is open. */
+  const fileText = async (path: string): Promise<string | undefined> => {
+    const tab = fileTab(path);
+    return tab ? tabText(tab.id) : (await readFile({ project: project!.id, path }))?.text;
+  };
+  /** Changes files of the project: in their tabs, where the change can be
+   * undone too, and the others in place. When one cannot be written, those
+   * written before it are put back. */
+  const changeFiles = async (changes: Change[]) => {
+    const texts: string[] = [];
+    for (const c of changes) {
+      const now = await fileText(c.path);
+      const text = now === undefined ? undefined : applyEdits(now, c.edits);
+      if (text === undefined) throw new NotReplaced("it was changed since it was read", c.path);
+      texts.push(text);
+    }
+    const written: Array<{ change: Change; before: string }> = [];
+    try {
+      for (const [i, c] of changes.entries()) {
+        if (fileTab(c.path)) continue;
+        const ref = { project: project!.id, path: c.path };
+        const before = (await readFile(ref))?.text;
+        if (before === undefined || applyEdits(before, c.edits) !== texts[i]) throw new NotReplaced("it was changed since it was read", c.path);
+        await writeFile(ref, texts[i]!).catch((e: unknown) => {
+          throw new NotReplaced(e instanceof Error ? e.message.replace(/\.$/, "") : String(e), c.path);
+        });
+        written.push({ change: c, before });
+      }
+    } catch (e) {
+      const stuck: string[] = [];
+      for (const w of written) await writeFile({ project: project!.id, path: w.change.path }, w.before).catch(() => stuck.push(w.change.path));
+      if (stuck.length) throw new Error(`Only part was replaced: ${stuck.join(", ")} could not be put back. ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    }
+    // Last, since a tab's change cannot fail.
+    for (const c of changes) {
+      const tab = fileTab(c.path);
+      if (tab && !written.some((w) => w.change === c)) editTab(tab.id, c.edits);
+    }
+  };
+  /** Opens a place the Search panel found. */
+  const showPlace = async (at: { database?: string; path: string }, from: number, to: number) => {
+    if (at.database === undefined) {
+      // The editor counts a line's end as one character, a file may have two.
+      const text = (await fileText(at.path).catch(() => undefined)) ?? "";
+      const ends = (upTo: number) => text.slice(0, upTo).split("\r\n").length - 1;
+      [from, to] = [from - ends(from), to - ends(to)];
+    }
+    const tabOf = () => tabsRef.current.find((t) => (at.database === undefined ? t.file?.project === project?.id && t.file?.path === at.path : t.document?.database === at.database && t.document?.path === at.path));
+    const there = tabOf();
+    if (there) return reveal(there.id, from, to);
+    if (at.database === undefined) openFile({ project: project!.id, path: at.path });
+    else openDocument({ database: at.database, path: at.path });
+    const opened = tabOf();
+    if (opened) revealing.current = { id: opened.id, from, to };
+  };
+
   // The Outline of a stylesheet or XQuery tab, from its text a moment
   // after the last change.
   const [outlineTick, setOutlineTick] = useState(0);
@@ -2824,6 +2905,19 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   return (
     <>
       <div className="panel explorer sectioned" style={{ flexBasis: explorerWidth }}>
+        <div className="segmented wide side-switch" role="tablist" aria-label="Side panel">
+          <button type="button" role="tab" aria-selected={side === "files"} onClick={() => setSide("files")}>
+            Files
+          </button>
+          <button type="button" role="tab" aria-selected={side === "search"} title={`Search and replace (${navigator.platform.startsWith("Mac") ? "⇧⌘F" : "Ctrl+Shift+F"})`} onClick={() => showSearch({})}>
+            Search
+          </button>
+        </div>
+        {/* Both stay, so that a search is still there after a look at the files. */}
+        <div className="side-view" hidden={side !== "search"}>
+          <SearchPanel project={project} client={client} canWrite={canWrite} request={searchFor} readFile={fileText} changeFiles={changeFiles} onShow={(at, from, to) => void showPlace(at, from, to)} />
+        </div>
+        <div className="side-view" hidden={side !== "files"}>
         <Sections
           name="query"
           initial={{ files: 3, database: 2, history: 2 }}
@@ -2861,6 +2955,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
             },
           ]}
         />
+        </div>
         {projectParts.overlays}
         {newDocument && client && (
           <NewDocumentDialog
