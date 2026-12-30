@@ -160,6 +160,10 @@ outline of a tab arrives, the tab is checked again (`recheck`, which
 gives the linter a `checkAgain` effect so it runs on an unchanged text),
 so problems found before it get their fixes.
 
+**Save as RELAX NG** in an ODD tab's menu saves the schema `compileOdd`
+makes of it (`saveOdd` in Workbench): in the project, or as a download
+for a stored document.
+
 **Names in stylesheets** (`xslNames.ts`). After the compile, `checkNames`
 finds undeclared names, names in XPath that TEI or HTML doesn't have, and
 unused local variables, with their fixes, all with the extension's code.
@@ -308,7 +312,10 @@ inline `srcdoc` frame with no sandbox rights. A stylesheet tab keeps the
 outputs it previews (`previews`); while it has any, Workbench runs it
 again 600 ms after its text, its Source tab's text or a project file
 changes (`refreshSoon`), keeping the outputs and the view until the new
-ones come. **Preview with its stylesheet** reads the XML tab's
+ones come. The page can't read the project or the database, so
+`lib/previewFiles.ts` first puts the stylesheets, pictures, fonts and
+media the output names by a relative address into it, read next to the
+source document (else the stylesheet), up to 32 MB. **Preview with its stylesheet** reads the XML tab's
 `xml-stylesheet` instruction (`xmlStylesheetHref` in `lib/transform.ts`),
 opens the stylesheet tab with the XML tab as Source, and runs it once its
 text is read (`pendingRun`).

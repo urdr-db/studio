@@ -22,6 +22,7 @@ export const PREFIXES: Record<string, string> = {
   validate: "urn:urdr:validate",
   xpath: "urn:urdr:xpath",
   urdr: "urn:urdr",
+  file: "http://expath.org/ns/file",
   local: "http://www.w3.org/2005/xquery-local-functions",
 };
 
@@ -156,8 +157,13 @@ export function inCommentOrString(text: string): boolean {
 /** How long a listing is reused before it is asked for again. */
 const LISTING_TTL = 10_000;
 
-/** The completion source of query tabs; `lister` gives names on the server. */
-export function xqueryCompletions(lister: () => Lister | undefined): CompletionSource {
+/** The functions and variables of the modules a query imports, at a
+ * position of its text; a variable's label has its `$`. */
+export type ImportedNames = (text: string, pos: number) => Promise<Completion[]>;
+
+/** The completion source of query tabs; `lister` gives names on the
+ * server, `imported` those of imported modules. */
+export function xqueryCompletions(lister: () => Lister | undefined, imported: ImportedNames = async () => []): CompletionSource {
   const cache = new Map<string, { at: number; value: Promise<Completion[]> }>();
   const cached = (key: string, load: () => Promise<Completion[]>) => {
     const hit = cache.get(key);
@@ -206,7 +212,9 @@ export function xqueryCompletions(lister: () => Lister | undefined): CompletionS
       const typed = v[0].slice(1);
       const options = variablesBefore(text, ctx.pos - v[0].length)
         .filter((n) => n !== typed)
-        .map((n) => ({ label: `$${n}`, type: "variable", detail: "variable", boost: 2 }));
+        .map((n): Completion => ({ label: `$${n}`, type: "variable", detail: "variable", boost: 2 }));
+      options.push(...(await imported(text, ctx.pos)).filter((o) => o.type === "variable" && !options.some((x) => x.label === o.label)));
+      if (ctx.aborted) return null;
       return { from: ctx.pos - v[0].length, options, validFor: /^\$[\w.:-]*$/ };
     }
 
@@ -226,7 +234,9 @@ export function xqueryCompletions(lister: () => Lister | undefined): CompletionS
         ...declared
           .filter((f) => f.name.startsWith(`${prefix}:`))
           .map((f) => functionCompletion(f.name, f.name, !f.params.length, `${f.params.length} argument${f.params.length === 1 ? "" : "s"}`, `Declared in this query: ${f.name}(${f.params.map((p) => `$${p}`).join(", ")})`, 1)),
+        ...(await imported(text, ctx.pos)).filter((o) => o.type === "function" && o.label.startsWith(`${prefix}:`)),
       ];
+      if (ctx.aborted) return null;
       return { from: start, options, validFor: /^[\w.-]+:[\w.-]*$/ };
     }
     if (!ctx.explicit && word.length < 2) return null;
@@ -236,6 +246,9 @@ export function xqueryCompletions(lister: () => Lister | undefined): CompletionS
       ...Object.keys(PREFIXES).map((p) => andContinue({ label: `${p}:`, type: "namespace", detail: "prefix", info: PREFIXES[p], boost: -2 }, `${p}:`)),
       ...declared.map((f) => functionCompletion(f.name, f.name, !f.params.length, `${f.params.length} argument${f.params.length === 1 ? "" : "s"}`, `Declared in this query: ${f.name}(${f.params.map((p) => `$${p}`).join(", ")})`, 1)),
     ];
+    const others = await imported(text, ctx.pos);
+    if (ctx.aborted) return null;
+    options.push(...others.filter((o) => o.type === "function" || !word));
     // Asked for with nothing typed (Ctrl/⌘.), the variables in scope come
     // first: they are what an expression most often goes on with.
     if (!word) options = [...variablesBefore(text, start).map((n) => ({ label: `$${n}`, type: "variable", detail: "variable", boost: 2 })), ...options];

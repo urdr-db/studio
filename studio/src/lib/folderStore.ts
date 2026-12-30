@@ -180,6 +180,18 @@ export async function read(handle: FileSystemDirectoryHandle, path: string): Pro
   return { text: text.replace(/^﻿/, ""), updated: file.lastModified };
 }
 
+/** A file's bytes, whatever it holds, such as a picture's; undefined when
+ * there is none, or it is too large. */
+export async function readBytes(handle: FileSystemDirectoryHandle, path: string): Promise<Uint8Array | undefined> {
+  try {
+    const file = await (await fileHandle(await ready(handle), path)).getFile();
+    return file.size > MAX_FILE ? undefined : new Uint8Array(await file.arrayBuffer());
+  } catch (e) {
+    if (e instanceof DOMException && (e.name === "NotFoundError" || e.name === "TypeMismatchError")) return undefined;
+    throw e;
+  }
+}
+
 /** Writes a file. Unless `force`, refuses with {@link ChangedOnDiskError}
  * when the file changed on disk since Studio last read or wrote it. With
  * `create`, the file must not exist yet. */

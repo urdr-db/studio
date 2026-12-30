@@ -6,6 +6,9 @@
 import { definitions, load, references, type Declaration, type Loaded, type Module, type Place } from "@urdr/extension/code-nav.ts";
 import { xslModule } from "@urdr/extension/xsl-symbols.ts";
 import { xqueryModule } from "@urdr/extension/xquery-symbols.ts";
+import type { Completion } from "@codemirror/autocomplete";
+import { withGhost } from "./complete";
+import { functionCompletion } from "./xqueryComplete";
 import type { Found, FoundItem } from "../lib/found";
 
 export type ModuleLanguage = "xslt" | "xquery";
@@ -66,6 +69,38 @@ export const KIND_LABEL: Record<Declaration["kind"], string> = {
  * imports too. */
 export function loadModules(uri: string, text: string, language: ModuleLanguage, read: ModuleReader): Promise<Loaded[]> {
   return load(uri, text, read, parseModule(language));
+}
+
+/** The functions and global variables of the modules the query at `uri`
+ * imports, as suggestions, by the names those modules give them. */
+export async function importedNames(uri: string, text: string, read: ModuleReader): Promise<Completion[]> {
+  const modules = await loadModules(uri, text, "xquery", read);
+  const out = new Map<string, Completion>();
+  for (const m of modules.slice(1)) {
+    const where = `Declared in ${decodeURIComponent(m.uri.slice(m.uri.lastIndexOf("/") + 1))}`;
+    for (const d of m.module.declarations) {
+      if (d.scope) continue;
+      const name = named(m, d, modules[0]!);
+      if (!name) continue;
+      if (d.kind === "variable") out.set(`$${name}`, withGhost({ label: `$${name}`, type: "variable", detail: "imported variable", info: `${where}.`, boost: 1 }, `$${name}`));
+      if (d.kind === "function") {
+        const n = d.arity ?? 0;
+        out.set(`${name}#${n}`, functionCompletion(name, name, n === 0, `${n} argument${n === 1 ? "" : "s"}`, `${where}.`, 1));
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** The name of `d`, of module `m`, as `here` writes it: with the prefix
+ * it imports the module's namespace under. */
+function named(m: Loaded, d: Declaration, here: Loaded): string | undefined {
+  const written = m.text.slice(d.start, d.end).replace(/^\$/, "");
+  const q = /^Q\{([^}]*)\}(.*)$/.exec(d.name);
+  if (!q) return written;
+  for (const i of here.text.matchAll(/\bimport\s+module\s+namespace\s+([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) if ((i[2] ?? i[3]) === q[1]) return `${i[1]}:${q[2]}`;
+  // Of a module that an imported one imports: not visible here.
+  return undefined;
 }
 
 /** The name at `offset`, as written (a variable with its `$`), when it is

@@ -164,3 +164,13 @@ test("XQuery: the Outline, go to a function of an imported module, find a variab
   await expect(box).toContainText("declare function");
   await expect(status).toContainText(endOf(LIB_XQ, "m:square"));
 });
+
+test("XQuery: suggests the functions of an imported module", async ({ page }) => {
+  await login(page);
+  await open(page, "main.xq", "Open in editor");
+  await expect(page.getByRole("textbox", { name: "Query" })).toContainText("m:square");
+  await caret(page, "Query", MAIN_XQ, "+ $v");
+  await page.keyboard.type(" + m:sq", { delay: 40 });
+  const option = page.getByRole("listbox").locator(".cm-completionLabel").getByText("m:square", { exact: true });
+  await expect(option).toBeVisible();
+});

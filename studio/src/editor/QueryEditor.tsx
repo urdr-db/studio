@@ -1,5 +1,6 @@
 // The CodeMirror editor of the workbench. One view; each tab keeps its own
 // EditorState, swapped in when the tab is opened.
+import type { Completion } from "@codemirror/autocomplete";
 import { useEffect, useRef } from "react";
 import { EditorState, type Extension } from "@codemirror/state";
 import {
@@ -116,6 +117,8 @@ export interface EditorHandlers {
   onCursor(line: number, column: number): void;
   /** Names on the server, for completion inside `collection("…")`. */
   lister?: Lister;
+  /** The names of the modules the query `text` imports. */
+  imported?(text: string): Promise<Completion[]>;
   /** Who checks the query as the user types; none without a server. */
   checker?(): QueryChecker | undefined;
   /** The language of the tab being edited. */
@@ -138,7 +141,7 @@ export function editorExtensions(handlers: { current: EditorHandlers }): Extensi
     // Problem dots, and every problem popup drawn as one card (problemCard.ts).
     problemPopups(),
     xqueryLanguage,
-    completion([xqueryCompletions(() => handlers.current.lister)]),
+    completion([xqueryCompletions(() => handlers.current.lister, async (text) => handlers.current.imported?.(text).catch(() => []) ?? [])]),
     liveCheck({
       get current() {
         return {
