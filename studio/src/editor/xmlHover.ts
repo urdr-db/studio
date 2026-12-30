@@ -26,7 +26,7 @@ import { namesIn, outlineNames, SCAN_LIMIT } from "./xmlComplete";
 import { analyse, namespaceAt, referenceKind, type Analysis } from "./xmlrefs";
 import type { SchemaDocs } from "./schemaDocs";
 import { XSL_ATTRIBUTES, XSL_ELEMENTS } from "@urdr/extension/xsl-docs.ts";
-import { explainName, explanation } from "./xslHints";
+import { explainName, explainQueryName, explanation, type QueryTab } from "./xslHints";
 import type { StylesheetTab } from "./xslNames";
 import { XSLT_NS } from "./xslComplete";
 
@@ -478,5 +478,22 @@ export function attributeHover(outline: () => SchemaOutline | undefined, docs: (
     ),
     theme,
     problemTheme,
+  ];
+}
+
+/** The hover cards of query tabs: what a function or variable is. */
+export function queryHovers(query: QueryTab): Extension {
+  return [
+    hoverTooltip(
+      async (view, pos): Promise<Tooltip | null> => {
+        const doc = view.state.doc;
+        const name = await explainQueryName(query, doc.toString(), pos).catch(() => undefined);
+        // The text changed meanwhile: the places are no longer right.
+        if (!name || view.state.doc !== doc) return null;
+        return { pos: name.start, end: name.end, above: true, create: () => explainedCard(view, name.markdown, problemsIn(view, name.start, name.end)) };
+      },
+      { hoverTime: 350, hideOnChange: true },
+    ),
+    theme,
   ];
 }

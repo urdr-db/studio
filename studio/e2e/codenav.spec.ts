@@ -13,6 +13,14 @@ const MAIN_XSL = `<xsl:stylesheet version="3.0" ${XSL}><xsl:include href="lib.xs
 const ARROW_XSL = `<xsl:stylesheet version="3.0" ${XSL}><xsl:function name="f:add"><xsl:param name="a"/><xsl:sequence select="$a"/></xsl:function><xsl:function name="f:add"><xsl:param name="a"/><xsl:param name="b"/><xsl:sequence select="$a + $b"/></xsl:function><xsl:variable name="tag" select="'p'"/><xsl:template match="/"><xsl:element name="{$tag}"/><xsl:value-of select="1 => f:add(2)"/></xsl:template></xsl:stylesheet>`;
 const LIB_XQ = `module namespace m = "urn:m"; declare function m:square($n) { $n * $n };`;
 const MAIN_XQ = `import module namespace m = "urn:m" at "lib.xqm"; declare variable $v := 3; m:square($v) + $v`;
+// Two queries that use one module, for rename.
+const NAMES_LIB = `module namespace n = "urn:n";
+(:~ How often a word occurs.
+ : @param $text where to look
+ : @param $word the word :)
+declare function n:often($text as xs:string, $word as xs:string) as xs:integer { count(tokenize($text)[. = $word]) };`;
+const NAMES_MAIN = `import module namespace n = "urn:n" at "lib.xqm"; let $w := "is" return (for $w in ("a", "b") return $w, n:often("it is", $w))`;
+const NAMES_OTHER = `import module namespace names = "urn:n" at "lib.xqm"; <p>Don't {names:often("a", "a")}</p>`;
 
 async function login(page: Page) {
   const c = await connect({
@@ -24,11 +32,15 @@ async function login(page: Page) {
   if (!(await c.listDatabases()).includes("codenav")) {
     await c.createDatabase("codenav");
     await c.createCollection("codenav", "nav");
+    await c.createCollection("codenav", "names");
     await c.storeDocument("codenav", "nav/lib.xsl", LIB_XSL);
     await c.storeDocument("codenav", "nav/main.xsl", MAIN_XSL);
     await c.storeDocument("codenav", "nav/arrow.xsl", ARROW_XSL);
     await c.storeBinary("codenav", "nav/lib.xqm", LIB_XQ);
     await c.storeBinary("codenav", "nav/main.xq", MAIN_XQ);
+    await c.storeBinary("codenav", "names/lib.xqm", NAMES_LIB);
+    await c.storeBinary("codenav", "names/main.xq", NAMES_MAIN);
+    await c.storeBinary("codenav", "names/other.xq", NAMES_OTHER);
   }
   await c.close();
 
@@ -47,10 +59,10 @@ async function login(page: Page) {
 }
 
 /** Opens a file of the nav collection from Browse with its menu item. */
-async function open(page: Page, name: string, item: string) {
+async function open(page: Page, name: string, item: string, folder = "nav") {
   await page.getByRole("button", { name: "Browse", exact: true }).click();
   await page.getByRole("tree", { name: "Databases" }).getByRole("button", { name: "codenav" }).click();
-  await page.getByRole("row", { name: /nav Collection/ }).click();
+  await page.getByRole("row", { name: new RegExp(`${folder} Collection`) }).click();
   await page.getByRole("row", { name: new RegExp(name.replace(".", "\\.")) }).click({ button: "right" });
   await page.getByRole("menuitem", { name: item }).click();
 }
@@ -173,4 +185,96 @@ test("XQuery: suggests the functions of an imported module", async ({ page }) =>
   await page.keyboard.type(" + m:sq", { delay: 40 });
   const option = page.getByRole("listbox").locator(".cm-completionLabel").getByText("m:square", { exact: true });
   await expect(option).toBeVisible();
+});
+
+test("XQuery: says what a name is when pointed at, and shows a call's arguments", async ({ page }) => {
+  await login(page);
+  await open(page, "main.xq", "Open in editor", "names");
+  const box = page.getByRole("textbox", { name: "Query" });
+  await expect(box).toContainText("n:often");
+
+  // A function of the imported module, with what its comment says.
+  const card = page.locator(".cm-attrHint");
+  await box.locator("span").getByText("n:often", { exact: true }).hover();
+  await expect(card).toContainText("declare function n:often($text as xs:string, $word as xs:string) as xs:integer");
+  await expect(card).toContainText("How often a word occurs.");
+  await expect(card).toContainText("where to look");
+  await page.mouse.move(0, 0);
+  await expect(card).toHaveCount(0);
+
+  // The arguments of a call, the one being written in bold.
+  await caret(page, "Query", NAMES_MAIN, "$w))");
+  await page.keyboard.type(", n:often(", { delay: 20 });
+  const hint = page.locator(".cm-argHint");
+  await expect(hint).toContainText("n:often($text as xs:string, $word as xs:string)");
+  await expect(hint.locator("strong")).toHaveText("$text as xs:string");
+  await expect(hint).toContainText("How often a word occurs.");
+  await page.keyboard.type('"a", ');
+  await expect(hint.locator("strong")).toHaveText("$word as xs:string");
+  // A built-in function inside it has its own.
+  await page.keyboard.type("substring(");
+  await expect(hint).toContainText("substring(");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(hint).toHaveCount(0);
+});
+
+test("XQuery: F2 renames a variable in its own scope, and a function in every query that imports it", async ({ page }) => {
+  await login(page);
+  await open(page, "main.xq", "Open in editor", "names");
+  const box = page.getByRole("textbox", { name: "Query" });
+  await expect(box).toContainText("n:often");
+  const dialog = page.getByRole("dialog");
+  const rename = async (to: string) => {
+    await dialog.getByLabel("New name").fill(to);
+    await dialog.getByRole("button", { name: "Rename" }).click();
+  };
+
+  // The outer $w, not the one of the for clause between its two places.
+  await caret(page, "Query", NAMES_MAIN, "let $w");
+  await page.keyboard.press("F2");
+  await expect(dialog).toContainText("the queries that import it");
+  await rename("2nd");
+  await expect(dialog.getByRole("alert")).toContainText("can't be a name");
+  await rename("word");
+  await expect(dialog).toHaveCount(0);
+  await expect(box).toHaveText(`import module namespace n = "urn:n" at "lib.xqm"; let $word := "is" return (for $w in ("a", "b") return $w, n:often("it is", $word))`);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box).toHaveText(NAMES_MAIN);
+
+  // The function: in its module, and in the other query, which calls it
+  // by another prefix.
+  await caret(page, "Query", NAMES_MAIN, "n:oft");
+  await page.keyboard.press("F2");
+  await rename("count-word");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".statusline")).toContainText("Renamed in 3 places in 3 queries; save each of them");
+  await expect(box).toContainText('n:count-word("it is", $w)');
+  await page.getByRole("tab", { name: /other\.xq/ }).click();
+  await expect(box).toHaveText(NAMES_OTHER.replace("often", "count-word"));
+  await page.getByRole("tab", { name: /lib\.xqm/ }).click();
+  await expect(box).toContainText("declare function n:count-word($text");
+});
+
+test("XQuery: an unsaved query finds a stored module it imports by its place in the server", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "Query", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Query" });
+  await box.fill('import module namespace n = "urn:n" at "/codenav/names/lib.xqm"; n:often("a b a", "a")');
+  await box.locator("span").getByText("n:often", { exact: true }).hover();
+  await expect(page.locator(".cm-attrHint")).toContainText("How often a word occurs.");
+  await page.mouse.move(0, 0);
+
+  // Other stored queries may use the name, so it is renamed there.
+  await box.locator("span").getByText("n:often", { exact: true }).click();
+  await page.keyboard.press("F2");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("New name").fill("times");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Rename it there.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await box.locator("span").getByText("n:often", { exact: true }).click();
+  await page.keyboard.press("F12");
+  await expect(page.getByRole("tab", { name: /lib\.xqm/ })).toHaveAttribute("aria-selected", "true");
 });

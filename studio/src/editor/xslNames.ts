@@ -7,7 +7,7 @@
 // functions, and turns its answers into Studio's.
 import type { Completion, CompletionSource } from "@codemirror/autocomplete";
 import type { OutlineElement as ClientElement } from "@urdr/client";
-import { load, type Loaded, type Module } from "@urdr/extension/code-nav.ts";
+import { load, type Loaded } from "@urdr/extension/code-nav.ts";
 import { includersOf } from "@urdr/extension/includers.ts";
 import { inputSchemas, normalizeOutline } from "@urdr/extension/output-schemas.ts";
 import { Index, type Outline } from "@urdr/extension/suggest.ts";
@@ -16,8 +16,7 @@ import type { Builtin, QuerySuggestion } from "@urdr/extension/xquery-complete.t
 import { suggestXslt } from "@urdr/extension/xsl-complete.ts";
 import { xslFixes } from "@urdr/extension/xsl-fixes.ts";
 import { undefinedNames, unusedNames, type LintProblem } from "@urdr/extension/xsl-lint.ts";
-import { xslModule } from "@urdr/extension/xsl-symbols.ts";
-import type { ModuleReader } from "./codeNavigation";
+import { parseModule, type ModuleReader } from "./codeNavigation";
 import { withGhost } from "./complete";
 import type { Fix } from "./fixes";
 import { shippedOutline } from "./offlineCheck";
@@ -40,23 +39,7 @@ export const BUILTINS: readonly Builtin[] = FUNCTIONS.map((f) => ({
   variadicFrom: f.variadicFrom ?? null,
 }));
 
-/** Modules by their text, as most of a stylesheet's modules stay the same
- * from one check to the next. */
-const parsed = new Map<string, Module>();
-const KEPT = 100;
-export function parse(text: string): Module {
-  const had = parsed.get(text);
-  if (had) {
-    // The last used stay longest.
-    parsed.delete(text);
-    parsed.set(text, had);
-    return had;
-  }
-  const module = xslModule(text);
-  parsed.set(text, module);
-  if (parsed.size > KEPT) parsed.delete(parsed.keys().next().value!);
-  return module;
-}
+export const parse = parseModule("xslt");
 
 const element = (e: ClientElement): Outline["elements"][number] => ({
   name: [e.namespace, e.local],

@@ -357,6 +357,9 @@ function moduleLanguage(t: Pick<StoredTab, "document" | "file" | "stylesheet" | 
   return "xquery";
 }
 
+/** What a module of a language is called. */
+const MODULE_WORD: Record<ModuleLanguage, string> = { xslt: "stylesheet", xquery: "query" };
+
 /** How long a stored module's text, and the list of stylesheets, is used
  * for checks before it is read again, in milliseconds. */
 const MODULE_AGE = 30_000;
@@ -364,7 +367,6 @@ const MODULE_AGE = 30_000;
  * include a stored one. */
 const MOST_COLLECTIONS = 100;
 const MOST_STYLESHEETS = 200;
-const STYLESHEET = /\.xslt?$/i;
 
 /** Whether a TEI document is an ODD: it specifies a schema. */
 const isOdd = (text: string) => /<(?:[\w.-]+:)?schemaSpec[\s>]/.test(text) && text.includes("http://www.tei-c.org/ns/1.0");
@@ -961,15 +963,13 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     }
   };
 
-  /** Adds a tab behind the shown one, whose text is still to be read; a
-   * file's is read when it is not a stylesheet. */
+  /** Adds a tab behind the shown one, whose text is still to be read. */
   const addBehind = (document: StoredTab["document"], file: FileRef | undefined, stylesheet?: true): number => {
     const id = Math.max(0, ...tabsRef.current.map((t) => t.id)) + 1;
     states.current.set(id, docState(id, ""));
     const tab: Tab = { id, title: basename(document?.path ?? file!.path), named: true, stylesheet, document, file, context: null, output: "auto", timeoutMs: 0, run: IDLE, explained: UNEXPLAINED, view: stylesheet ? "results" : "problems", messages: [], loading: "loading" };
     tabsRef.current = [...tabsRef.current, tab];
     setTabs((all) => [...all, tab]);
-    if (file && !stylesheet) void loadFile(id, file);
     return id;
   };
 
@@ -1102,7 +1102,10 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     if (source && "file" in source) {
       const from = { project: ref.project, path: source.file };
       sourceTab = tabsRef.current.find((t) => t.file && sameFile(t.file, from))?.id;
-      if (sourceTab === undefined && (await readFile(from).catch(() => undefined))) sourceTab = addBehind(undefined, from);
+      if (sourceTab === undefined && (await readFile(from).catch(() => undefined))) {
+        sourceTab = addBehind(undefined, from);
+        void loadFile(sourceTab, from);
+      }
     }
     patch(id, (t) => ({
       parameters: run.parameters,
@@ -1980,7 +1983,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       // Its names, of which the compile says little: it stops at the first
       // error, and meets unknown variables and functions only in a run.
       if (tab?.stylesheet) {
-        const found = await checkNames(moduleUri(tab), text, stylesheetReader(tab), () => stylesheetsNear(tab), await ownSchemas(tab)).catch(() => []);
+        const found = await checkNames(moduleUri(tab), text, stylesheetReader(tab), () => modulesNear(tab), await ownSchemas(tab)).catch(() => []);
         const names = found.map((n) => ({ n, p: stylesheetProblem(text, { ...n, line: 0, column: 0 }) }));
         // The compile's own word for the same mistake is enough: it gets
         // the fixes. It goes when a stylesheet that includes this one
@@ -2166,6 +2169,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     language: () => (active.xpath || (active.file && fileKind(active.file.path) === "xpath") ? "xpath" : "xquery"),
     navigate: (v, what) => navigate(v, what),
     imported: async (text) => (/\bimport\s+module\b/.test(text) ? importedNames(moduleUri(active), text, stylesheetReader(active)) : []),
+    module: () => ({ uri: moduleUri(active), read: stylesheetReader(active) }),
+    rename: (v) => renameName(v),
     lister,
   };
 
@@ -2522,27 +2527,31 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     };
   };
 
-  /** The stylesheets that may include or import `tab`'s: those of its
-   * project, or of its database, and the open ones. Undefined when the
-   * database has too many to look through or can't be read. */
-  const stylesheetLists = useRef(new Map<string, { at: number; uris: Promise<string[] | undefined> }>());
-  const stylesheetsNear = async (tab: ModuleTab): Promise<string[] | undefined> => {
-    const key = tab.document ? `db ${tab.document.database}` : `project ${tab.file?.project}`;
-    let list = stylesheetLists.current.get(key);
+  /** The stylesheets that may include or import `tab`'s, or for a query the
+   * queries that may import it: those of its project, or of its database,
+   * and the open ones. Undefined when the database has too many to look
+   * through or can't be read. */
+  const moduleLists = useRef(new Map<string, { at: number; uris: Promise<string[] | undefined> }>());
+  const modulesNear = async (tab: ModuleTab): Promise<string[] | undefined> => {
+    const language = moduleLanguage(tab) ?? "xslt";
+    // A query not saved to a project may import the open one's modules.
+    const projectId = tab.file?.project ?? (language === "xquery" ? project?.id : undefined);
+    const key = `${language} ${tab.document ? `db ${tab.document.database}` : `project ${projectId}`}`;
+    let list = moduleLists.current.get(key);
     if (!list || Date.now() - list.at > MODULE_AGE) {
-      const uris = tab.document ? storedStylesheets(tab.document.database) : projectStylesheets(tab.file?.project);
+      const uris = tab.document ? storedModules(tab.document.database, language) : projectModules(projectId, language);
       list = { at: Date.now(), uris: uris.catch(() => undefined) };
-      stylesheetLists.current.set(key, list);
+      moduleLists.current.set(key, list);
     }
     const uris = await list.uris;
-    const open = tabsRef.current.filter((t) => t.stylesheet && (tab.document ? t.document?.database === tab.document.database : t.file && t.file.project === tab.file?.project));
+    const open = tabsRef.current.filter((t) => moduleLanguage(t) === language && (tab.document ? t.document?.database === tab.document.database : t.file && t.file.project === projectId));
     return uris && [...new Set([...open.map(moduleUri), ...uris])];
   };
-  const projectStylesheets = async (id: string | undefined): Promise<string[]> => {
+  const projectModules = async (id: string | undefined, language: ModuleLanguage): Promise<string[]> => {
     const p = id === undefined ? undefined : await getProject(id);
-    return p ? (await listEntries(p)).files.filter((f) => STYLESHEET.test(f.path)).map((f) => projectUri(f.path)) : [];
+    return p ? (await listEntries(p)).files.filter((f) => fileKind(f.path) === language).map((f) => projectUri(f.path)) : [];
   };
-  const storedStylesheets = async (database: string): Promise<string[] | undefined> => {
+  const storedModules = async (database: string, language: ModuleLanguage): Promise<string[] | undefined> => {
     if (!client) return undefined;
     const out: string[] = [];
     const folders = [""];
@@ -2552,7 +2561,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       const l = await client.listCollection(database, folder);
       const at = (name: string) => (folder ? `${folder}/${name}` : name);
       folders.push(...l.collections.map((c) => at(c.slice(c.lastIndexOf("/") + 1))));
-      out.push(...l.resources.filter((r) => STYLESHEET.test(r.name)).map((r) => storedUri(database, at(r.name))));
+      out.push(...l.resources.filter((r) => fileKind(r.name) === language).map((r) => storedUri(database, at(r.name))));
     }
     return out;
   };
@@ -2706,23 +2715,24 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   };
 
   /** The name being renamed: where it is, in which text, and the
-   * stylesheets that may use it; undefined when they can't all be known. */
-  const [renamingName, setRenamingName] = useState<{ tab: number; name: string; offset: number; text: string; stylesheets: string[] | undefined }>();
-  /** Rename on a name the active stylesheet declares; false elsewhere. */
+   * stylesheets or queries that may use it; undefined when they can't all be known. */
+  const [renamingName, setRenamingName] = useState<{ tab: number; name: string; offset: number; text: string; language: ModuleLanguage; others: string[] | undefined }>();
+  /** Rename on a name the active stylesheet or query declares; false elsewhere. */
   const renameName = (v: EditorView): boolean => {
     const tab = tabsRef.current.find((t) => t.id === activeRef.current);
-    if (!tab?.stylesheet) return false;
+    const language = tab && moduleLanguage(tab);
+    if (!tab || !language) return false;
     const text = v.state.doc.toString();
     const offset = v.state.selection.main.head;
-    const name = renamable(moduleUri(tab), text, offset);
+    const name = renamable(moduleUri(tab), text, offset, language);
     if (name === undefined) return false;
     if (v.state.readOnly) {
-      onStatus("You may read this stylesheet but not change it");
+      onStatus(`You may read this ${MODULE_WORD[language]} but not change it`);
       return true;
     }
     // Looked up afresh: a rename must not miss a stylesheet just added.
-    stylesheetLists.current.clear();
-    void stylesheetsNear(tab).then((stylesheets) => setRenamingName({ tab: tab.id, name, offset, text, stylesheets }));
+    moduleLists.current.clear();
+    void modulesNear(tab).then((others) => setRenamingName({ tab: tab.id, name, offset, text, language, others }));
     return true;
   };
 
@@ -2740,13 +2750,13 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     refreshFor(id);
   };
 
-  /** Opens a stylesheet in a tab behind the active one; its id once its
+  /** Opens a stylesheet or query in a tab behind the active one; its id once its
    * text is read. */
-  const openBehind = async (uri: string, projectId: string | undefined): Promise<number> => {
+  const openBehind = async (uri: string, language: ModuleLanguage, projectId: string | undefined): Promise<number> => {
     const stored = storedRef(uri);
     const file = uri.startsWith(PROJECT_SCHEME) && projectId !== undefined ? { project: projectId, path: decodeURI(uri.slice(PROJECT_SCHEME.length)) } : undefined;
     if (!stored && !file) throw new Error(`${uri} can't be changed from here.`);
-    const id = addBehind(stored, file, true);
+    const id = addBehind(stored && { ...stored, ...(language === "xquery" && { binary: true }) }, file, language === "xslt" || undefined);
     await (stored ? load(id, stored) : openText(id, file!));
     return id;
   };
@@ -2755,22 +2765,24 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
    * each can be looked at and undone; all of them, or none. */
   const applyRename = async (r: NonNullable<typeof renamingName>, newName: string) => {
     const tab = tabsRef.current.find((t) => t.id === r.tab);
-    if (!tab || tabText(tab.id) !== r.text) throw new Error("The stylesheet changed meanwhile. Close this and rename again.");
+    if (!tab || tabText(tab.id) !== r.text) throw new Error(`The ${MODULE_WORD[r.language]} changed meanwhile. Close this and rename again.`);
     const projectId = tab.file?.project ?? project?.id;
-    const modules = await renameChanges(moduleUri(tab), r.text, r.offset, newName, (uri) => readModule(uri, projectId), r.stylesheets ?? []);
+    const modules = await renameChanges(moduleUri(tab), r.text, r.offset, newName, r.language, (uri) => readModule(uri, projectId), r.others ?? []);
     if (!modules.length) return;
     for (const m of modules) {
       const stored = storedRef(m.uri);
+      // The queries looked through are those next to this one.
+      if (r.language === "xquery" && stored?.database !== tab.document?.database) throw new Error(`The name is also used in ${moduleName(m.uri)}, and queries there may use it that this one doesn't know of. Rename it there.`);
       if (stored && !canWrite(stored.database, stored.path)) throw new Error(`The name is also used in ${moduleName(m.uri)}, which you may not change.`);
     }
     const tabOf = (uri: string) => tabsRef.current.find((t) => (t.file || t.document ? moduleUri(t) === uri && (!t.file || t.file.project === projectId) : t.id === tab.id && moduleUri(t) === uri))?.id;
     const places: Array<{ id: number; m: (typeof modules)[number] }> = [];
-    for (const m of modules) places.push({ id: tabOf(m.uri) ?? (await openBehind(m.uri, projectId)), m });
+    for (const m of modules) places.push({ id: tabOf(m.uri) ?? (await openBehind(m.uri, r.language, projectId)), m });
     for (const { id, m } of places) if (tabText(id) !== m.text) throw new Error(`${moduleName(m.uri)} could not be read, or changed meanwhile. Nothing was renamed.`);
     for (const { id, m } of places) editTab(id, m.changes);
     const uses = modules.reduce((n, m) => n + m.changes.length, 0);
     const unsaved = modules.filter((m) => storedRef(m.uri)).length;
-    onStatus(`Renamed in ${uses} ${uses === 1 ? "place" : "places"}${modules.length > 1 ? ` in ${modules.length} stylesheets` : ""}${unsaved > 1 ? "; save each of them" : ""}`);
+    onStatus(`Renamed in ${uses} ${uses === 1 ? "place" : "places"}${modules.length > 1 ? ` in ${modules.length} ${r.language === "xslt" ? "stylesheets" : "queries"}` : ""}${unsaved > 1 ? "; save each of them" : ""}`);
     requestAnimationFrame(() => view.current?.focus());
   };
 
@@ -3460,9 +3472,11 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
         <NameDialog
           title={`Rename ${renamingName.name}`}
           lead={
-            renamingName.stylesheets
-              ? "Every use changes with it, also in the stylesheets this one includes and those that include it. They open in tabs."
-              : "The database has too many collections to look through, or can't be read. Stylesheets that include this one and use the name may not be found."
+            !renamingName.others
+              ? `The database has too many collections to look through, or can't be read. ${renamingName.language === "xslt" ? "Stylesheets that include" : "Queries that import"} this one and use the name may not be found.`
+              : renamingName.language === "xslt"
+                ? "Every use changes with it, also in the stylesheets this one includes and those that include it. They open in tabs."
+                : "Every use changes with it, also in the modules this query imports and the queries that import it. They open in tabs."
           }
           label="New name"
           action="Rename"
@@ -3595,7 +3609,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       (xml || !!language) && "-",
       !!language && { label: "Go to definition", hint: actionKey("goToDefinition"), onSelect: command((view) => navigate(view, "definition")) },
       !!language && { label: "Find references", hint: actionKey("findReferences"), onSelect: command((view) => navigate(view, "references")) },
-      !!active.stylesheet && !readOnly && renamable(moduleUri(active), text, v.state.selection.main.head) !== undefined && { label: "Rename name…", hint: actionKey("renameElement"), onSelect: command((view) => renameName(view)) },
+      !!language && !readOnly && renamable(moduleUri(active), text, v.state.selection.main.head, language) !== undefined && { label: "Rename name…", hint: actionKey("renameElement"), onSelect: command((view) => renameName(view)) },
       !!language && { label: "Show outline", onSelect: () => patch(active.id, () => ({ view: "outline" })) },
       xml && !language && { label: "Go to id", hint: actionKey("goToDefinition"), onSelect: command((view) => navigate(view, "definition") || elementCommands(() => undefined).goToDefinition(view)) },
       xml && !language && {

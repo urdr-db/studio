@@ -16,8 +16,32 @@ export type ModuleLanguage = "xslt" | "xquery";
 /** Reads the module at a URI; undefined when there is none. */
 export type ModuleReader = (uri: string) => Promise<string | undefined>;
 
+/** A parser that keeps what it read lately, by the text, as most of a
+ * module's imports stay the same from one check to the next. */
+function keeping(read: (text: string) => Module): (text: string) => Module {
+  const parsed = new Map<string, Module>();
+  return (text) => {
+    const module = parsed.get(text) ?? read(text);
+    // The last used stay longest.
+    parsed.delete(text);
+    parsed.set(text, module);
+    if (parsed.size > KEPT) parsed.delete(parsed.keys().next().value!);
+    return module;
+  };
+}
+const KEPT = 100;
+
+/** A query's module, with the places it imports by their path in the
+ * server (`/database/path` or `urdr:/database/path`) as stored modules,
+ * wherever the query itself is. */
+const queryModule = (text: string): Module => {
+  const module = xqueryModule(text);
+  return { ...module, imports: module.imports.map((at) => at.replace(/^(?:urdr:)?\/(?=[^/])/, "db:/")) };
+};
+const PARSERS: Record<ModuleLanguage, (text: string) => Module> = { xslt: keeping(xslModule), xquery: keeping(queryModule) };
+
 export function parseModule(language: ModuleLanguage): (text: string) => Module {
-  return language === "xslt" ? xslModule : xqueryModule;
+  return PARSERS[language];
 }
 
 /** The URI of a stored document, for resolving the hrefs of its imports. */
