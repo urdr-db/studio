@@ -2,18 +2,13 @@
 // the `xsl:` elements, attributes and values of the XSLT 3.0 schema that
 // ships with Studio (public/schemas/xslt30.rnc); the elements of what the
 // stylesheet writes, from the TEI or HTML schema that ships with Studio,
-// picked by the namespaces it writes in; and in the attributes that hold
-// XPath (and the `{…}` of attribute value templates) the functions, and
-// after `$` the variables and parameters in scope; after
-// `call-template name="` the named templates, after `mode="` the modes.
+// picked by the namespaces it writes in. What is suggested inside its XPath
+// is in xslNames.ts.
 //
 // Ported from the Urðr-XML VS Code extension (urdr-db/vs-code-extension,
 // extension/src/xsl-complete.ts and output-schemas.ts), which suggests
 // the same; keep the two in step.
-import type { Completion, CompletionSource } from "@codemirror/autocomplete";
 import type { OutlineAttribute, OutlineElement, SchemaOutline } from "@urdr/client";
-import { builtinCompletion, FUNCTIONS, functionCompletion, inCommentOrString } from "./xqueryComplete";
-import { plainAttribute, XPATH, xslModule } from "@urdr/extension/xsl-symbols.ts";
 
 export const XSLT_NS = "http://www.w3.org/1999/XSL/Transform";
 export const TEI_NS = "http://www.tei-c.org/ns/1.0";
@@ -214,135 +209,4 @@ export function stylesheetOutline(xslt: SchemaOutline, outputs: Array<{ elements
     });
   }
   return { found: true, schemas: [...xslt.schemas, ...outputs.flatMap((o) => o.schemas)], elements, note: "", httpSchemas: [] };
-}
-
-/** The functions XSLT 3.0 adds to XPath's, with the counts of arguments
- * they take; the server's table (`FUNCTIONS`) has XPath's own. */
-export const XSLT_FUNCTIONS: ReadonlyArray<[string, number[]]> = [
-  ["accumulator-after", [1]],
-  ["accumulator-before", [1]],
-  ["available-system-properties", [0]],
-  ["copy-of", [0, 1]],
-  ["current", [0]],
-  ["current-group", [0]],
-  ["current-grouping-key", [0]],
-  ["current-merge-group", [0, 1]],
-  ["current-merge-key", [0]],
-  ["current-output-uri", [0]],
-  ["document", [1, 2]],
-  ["element-available", [1]],
-  ["function-available", [1, 2]],
-  ["key", [2, 3]],
-  ["regex-group", [1]],
-  ["snapshot", [0, 1]],
-  ["stream-available", [1]],
-  ["system-property", [1]],
-  ["type-available", [1]],
-  ["unparsed-entity-public-id", [1, 2]],
-  ["unparsed-entity-uri", [1, 2]],
-];
-
-/** The open attribute value before the cursor: the element's name, the
- * attribute's, and what is typed. */
-const OPEN_VALUE = /<([A-Za-z_][\w:.-]*)(?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s+([^\s=>/]+)\s*=\s*(["'])([^"'<]*)$/;
-
-/** Where the cursor is, in a stylesheet's attribute value: in XPath (the
- * expression before the cursor), or where a template or mode is named. */
-export function placeAt(text: string, pos: number): { expr: string } | { names: "template" | "mode"; typed: string } | undefined {
-  const before = text.slice(Math.max(0, pos - 4000), pos);
-  const m = OPEN_VALUE.exec(before);
-  if (!m) return undefined;
-  const [, element, attribute, , value] = m;
-  // Whether the element is XSLT's: its prefix bound to XSLT's namespace.
-  const colon = element!.indexOf(":");
-  const prefix = colon < 0 ? "" : element!.slice(0, colon);
-  const binding = new RegExp(`\\sxmlns${prefix ? `:${prefix.replace(/[.-]/g, "\\$&")}` : ""}\\s*=\\s*["']([^"']*)["']`, "g");
-  let ns: string | undefined;
-  for (const b of text.slice(0, pos).matchAll(binding)) ns = b[1];
-  const isXsl = ns === XSLT_NS;
-  const local = element!.slice(colon + 1);
-  const typed = /\S*$/.exec(value!)![0];
-  if (isXsl && attribute === "name" && local === "call-template") return { names: "template", typed };
-  if (isXsl && attribute === "mode" && ["apply-templates", "template", "apply-imports", "next-match"].includes(local)) return { names: "mode", typed };
-  if (isXsl && XPATH.has(attribute!)) return { expr: value! };
-  // An attribute value template: after the last `{` not closed.
-  const v = value!.replace(/\{\{|\}\}/g, "  ");
-  const open = v.lastIndexOf("{");
-  if (open < 0 || v.indexOf("}", open) >= 0) return undefined;
-  if (isXsl && plainAttribute(local, attribute!)) return undefined;
-  return { expr: value!.slice(open + 1) };
-}
-
-const VAR = /\$([\w.-]+(?::[\w.-]*)?)?$/;
-const WORD = /[A-Za-z_][\w.-]*(?::[\w.-]*)?$/;
-
-function arguments_(arities: number[]): string {
-  const words = arities.length > 1 ? `${arities.slice(0, -1).join(", ")} or ${arities[arities.length - 1]}` : String(arities[0] ?? 0);
-  return `${words} argument${words === "1" ? "" : "s"}`;
-}
-
-/** The completion source for the XPath in stylesheet tabs and the names
- * of templates and modes; nothing elsewhere, where the document tab's
- * own source suggests. */
-export function xsltCompletions(): CompletionSource {
-  return (ctx) => {
-    const text = ctx.state.doc.toString();
-    if (!isStylesheet(text)) return null;
-    const place = placeAt(text, ctx.pos);
-    if (!place) return null;
-    const module = xslModule(text);
-    if ("names" in place) {
-      const names = new Map<string, string>();
-      for (const d of module.declarations) if (d.kind === place.names) names.set(d.label, "in this stylesheet");
-      if (place.names === "mode") for (const r of module.references) if (r.kind === "mode") names.set(text.slice(r.start, r.end), names.get(text.slice(r.start, r.end)) ?? "used in templates");
-      const options: Completion[] = [...names].filter(([n]) => n && !n.startsWith("#")).map(([label, detail]) => ({ label, detail, type: "variable", boost: 1 }));
-      if (place.names === "mode") for (const m of ["#default", "#current", "#unnamed", "#all"]) options.push({ label: m, type: "keyword" });
-      return { from: ctx.pos - place.typed.length, options, validFor: /^[^\s"']*$/ };
-    }
-    const expr = place.expr;
-    if (inCommentOrString(expr)) return null;
-    const v = VAR.exec(expr);
-    if (v) {
-      const seen = new Set<string>();
-      const options: Completion[] = [];
-      const vars = module.declarations.filter((d) => d.kind === "variable" || d.kind === "param");
-      const locals = vars.filter((d) => d.scope && d.scope.start <= ctx.pos && ctx.pos <= d.scope.end).sort((a, b) => b.start - a.start);
-      for (const [list, boost, scope] of [
-        [locals, 2, "local"],
-        [vars.filter((d) => !d.scope), 1, "global"],
-      ] as const) {
-        for (const d of list) {
-          const label = `$${d.label}`;
-          if (seen.has(label)) continue;
-          seen.add(label);
-          options.push({ label, type: "variable", detail: `${scope} ${d.kind === "param" ? "parameter" : "variable"}`, boost });
-        }
-      }
-      return { from: ctx.pos - v[0].length, options, validFor: /^\$[\w.:-]*$/ };
-    }
-    const w = WORD.exec(expr);
-    const word = w?.[0] ?? "";
-    const before = expr.slice(0, expr.length - word.length);
-    // After `@` or `::` a name is a node test, not a function.
-    if (/(@|::)\s*$/.test(before)) return null;
-    if (!word && !ctx.explicit) return null;
-    const from = ctx.pos - word.length;
-    const declared = module.declarations
-      .filter((d) => d.kind === "function")
-      .map((d) => {
-        const name = d.label.replace(/#\d+$/, "");
-        return functionCompletion(name, name, d.arity === 0, arguments_([d.arity ?? 0]), "Declared in this stylesheet.", 1);
-      });
-    const colon = word.indexOf(":");
-    if (colon >= 0) {
-      const prefix = word.slice(0, colon);
-      return {
-        from,
-        options: [...FUNCTIONS.filter((f) => f.prefix === prefix).map((f) => builtinCompletion(f, true)), ...declared.filter((d) => d.label.startsWith(`${prefix}:`))],
-        validFor: /^[\w.-]+:[\w.-]*$/,
-      };
-    }
-    const xslt = XSLT_FUNCTIONS.map(([name, arities]) => functionCompletion(name, name, arities.length === 1 && arities[0] === 0, arguments_(arities), `An XSLT function: ${name}.`));
-    return { from, options: [...declared, ...xslt, ...FUNCTIONS.filter((f) => f.prefix === "fn").map((f) => builtinCompletion(f, false))], validFor: /^[\w.-]*$/ };
-  };
 }

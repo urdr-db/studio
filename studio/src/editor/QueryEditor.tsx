@@ -85,6 +85,8 @@ export const editorTheme = EditorView.theme({
     textDecoration: "underline wavy var(--accent-2)",
     textUnderlineOffset: "3px",
   },
+  // Something nothing uses is faded, not underlined.
+  ".cm-lintRange-hint": { backgroundImage: "none", opacity: "0.55" },
   // A problem's line gets a plain dot, centred in a gutter wide enough to
   // hold it whole; the default marker is a 1em circle with a coloured
   // ring, which the narrow gutter cut in half (design.md, "Lint dots").

@@ -89,12 +89,13 @@ offer depends on the tab:
   for the namespaces the stylesheet writes in (its literal result
   elements, and what its root binds that `exclude-result-prefixes`
   leaves in). The output elements may stand wherever a sequence
-  constructor may, and hold the instructions. A second source suggests
-  in the attributes that hold XPath and in attribute value templates:
-  the server's built-in functions (`BUILTIN_FUNCTIONS`), XSLT's own,
-  and the stylesheet's functions, variables, templates and modes, from
-  the same reading as code navigation (`xsl-symbols.ts`). Both are
-  ported from the Urðr-XML VS Code extension, which suggests the same.
+  constructor may, and hold the instructions. This is ported from the
+  Urðr-XML VS Code extension, which suggests the same. A second source
+  (`xslNames.ts`) suggests inside XPath, with the extension's own
+  `suggestXslt`: functions, variables, templates and modes, also of the
+  modules the stylesheet includes or imports, and the element and
+  attribute names of the documents it reads, from the TEI and HTML
+  schemas that ship with Studio.
 
 There is no language server process. The crates `urdr-xq-lsp` and
 `urdr-xq-fmt` are placeholders for a later one. Completion runs in the
@@ -158,6 +159,17 @@ them to the problem (`Problem.fixes`) and to its diagnostic's actions;
 outline of a tab arrives, the tab is checked again (`recheck`, which
 gives the linter a `checkAgain` effect so it runs on an unchanged text),
 so problems found before it get their fixes.
+
+**Names in stylesheets** (`xslNames.ts`). After the compile, `checkNames`
+finds undeclared names, names in XPath that TEI or HTML doesn't have, and
+unused local variables, with their fixes, all with the extension's code.
+A name that a stylesheet including the tab's one declares is no mistake,
+so when something is undeclared, Workbench looks through the project's
+stylesheets, or the database's (`stylesheetsNear`). In a database with
+more than 100 collections or 200 stylesheets it doesn't look, and nothing
+is said of undeclared names. Stored modules are read again after half a
+minute at the earliest. Unused names are problems of severity `hint`:
+faded in the text and left out of the Problems list.
 
 **Definitions, references and the Outline** (ST-12c part 4). The
 extension's own files: `code-nav.ts` (declarations,

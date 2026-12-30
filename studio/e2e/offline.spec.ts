@@ -434,3 +434,65 @@ test("the offline app suggests a stylesheet's xsl: names, the TEI or HTML it wri
     ["tbody"],
   );
 });
+
+test("the offline app marks a stylesheet's undeclared, unknown and unused names, fixes them, and suggests names in XPath", async ({ page }) => {
+  await page.goto("./");
+  await start(page).getByRole("button", { name: "Start without a server" }).click();
+  await page.getByRole("button", { name: "New project" }).first().click();
+  await dialog(page).getByLabel("Name").fill("Names");
+  await dialog(page).getByRole("radio", { name: "This browser" }).click();
+  await dialog(page).getByRole("button", { name: "Create" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  const editor = page.getByRole("textbox", { name: "Document" });
+  const results = page.getByRole("region", { name: "Results" });
+  const problems = results.locator(".message.problem");
+  const head = `<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:tei="http://www.tei-c.org/ns/1.0" exclude-result-prefixes="tei">`;
+
+  // main.xsl declares $lang and includes lib.xsl, which uses it: no mistake
+  // there. $other is one.
+  await newFile(page, "main.xsl");
+  await replaceDocument(page, `${head}<xsl:include href="lib.xsl"/><xsl:variable name="lang" select="'en'"/></xsl:stylesheet>`);
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.locator(".statusline")).toContainText("Kept in the project");
+  await newFile(page, "lib.xsl");
+  await replaceDocument(page, `${head}<xsl:template name="a"><xsl:value-of select="$lang, $other"/></xsl:template></xsl:stylesheet>`);
+  await page.getByRole("button", { name: /^Problems/ }).click();
+  await expect(problems).toHaveCount(1, { timeout: 15_000 });
+  await expect(problems).toContainText("No variable or parameter $other is declared.");
+
+  // A misspelt variable, which the compile reports itself, and a misspelt
+  // TEI element, which only this check knows, both at once; and a
+  // variable nothing uses, faded and not listed.
+  await newFile(page, "names.xsl");
+  const body = (variable: string, element: string) =>
+    `${head}<xsl:template match="tei:p"><xsl:variable name="title" select="1"/><xsl:variable name="spare" select="2"/><xsl:value-of select="${variable}, tei:${element}"/></xsl:template></xsl:stylesheet>`;
+  await replaceDocument(page, body("$titel", "persname"));
+  await page.getByRole("button", { name: /^Problems/ }).click();
+  await expect(problems).toHaveCount(2, { timeout: 20_000 });
+  await expect(problems.filter({ hasText: "the variable $titel is not declared" })).toHaveCount(1);
+  await expect(problems.filter({ hasText: "Did you mean tei:persName?" })).toHaveCount(1);
+  // While $title is misspelt where it is used, nothing uses it either.
+  await expect(editor.locator(".cm-lintRange-hint")).toHaveText(["title", "spare"]);
+
+  // Their fixes.
+  await results.getByRole("button", { name: "Change to $title" }).click();
+  await expect(problems).toHaveCount(1, { timeout: 15_000 });
+  await results.getByRole("button", { name: "Change to tei:persName" }).click();
+  await expect(problems).toHaveCount(0, { timeout: 15_000 });
+  await expect(editor).toContainText("$title, tei:persName");
+  await expect(editor.locator(".cm-lintRange-hint")).toHaveText("spare");
+
+  // In a path, what TEI allows there comes first; a variable of an
+  // included module is suggested too.
+  const labels = page.getByRole("listbox").locator(".cm-completionLabel");
+  const typeIn = async (before: string) => {
+    await replaceDocument(page, `${head}<xsl:include href="main.xsl"/><xsl:template match="/"><xsl:value-of select="${before}"/></xsl:template></xsl:stylesheet>`);
+    for (let i = 0; i < `"/></xsl:template></xsl:stylesheet>`.length; i++) await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ControlOrMeta+Period");
+  };
+  await typeIn("//tei:choice/");
+  await expect(labels.getByText("tei:abbr", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await typeIn("$");
+  await expect(labels.getByText("$lang", { exact: true })).toBeVisible();
+});

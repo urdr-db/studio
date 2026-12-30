@@ -14,7 +14,9 @@ import type { Fix } from "./fixes";
 /** Something wrong in the text, with where it is (lines and columns
  * count from 1). */
 export interface Problem {
-  severity: "error" | "warning";
+  /** "hint" is only faded in the text, not listed: a variable of a
+   * stylesheet that nothing uses (`xslNames.ts`). */
+  severity: "error" | "warning" | "hint";
   message: string;
   line: number;
   column: number;
@@ -28,8 +30,8 @@ export interface Problem {
   length?: number;
   /** The schema constraint broken, such as `cvc-datatype-valid.1.2.1`. */
   constraint?: string;
-  /** Quick fixes for a schema problem (`fixes.ts`), for the text it was
-   * found in. */
+  /** Quick fixes for a schema problem (`fixes.ts`) or a name in a
+   * stylesheet (`xslNames.ts`), for the text it was found in. */
   fixes?: Fix[];
 }
 

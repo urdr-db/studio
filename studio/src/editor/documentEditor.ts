@@ -25,7 +25,8 @@ import { presetKeys } from "./keymaps";
 import type { Found } from "../lib/found";
 import { deleteElementTags, elementActions, findPointers, goToId, goToMatchingTag, joinElements, selectElement, renameElement, splitElement, surroundWithLastTag, surroundWithTags } from "./elementActions";
 import { documentCompletions } from "./xmlComplete";
-import { xsltCompletions } from "./xslComplete";
+import type { ModuleReader } from "./codeNavigation";
+import { xpathCompletions } from "./xslNames";
 import { attributeHover } from "./xmlHover";
 import type { SchemaDocs } from "./schemaDocs";
 import type { SchemaOutline } from "@urdr/client";
@@ -54,6 +55,9 @@ export interface DocumentHandlers {
   outline?(tab: number): SchemaOutline | undefined;
   /** The documentation the tab's schema texts carry, once read. */
   docs?(tab: number): SchemaDocs | undefined;
+  /** A stylesheet tab's address and what reads its modules, for the
+   * suggestions in its XPath; undefined for other documents. */
+  stylesheet?(tab: number): { uri: string; read: ModuleReader } | undefined;
   /** Shows the tab's problems, when a key asks to check the text now. */
   onShowProblems?(): void;
   /** Shows what was found, such as the pointers to an id, in the bottom
@@ -180,8 +184,8 @@ export function documentExtensions(handlers: { current: DocumentHandlers }, tab:
     // XML, with the XPath in XSLT and Schematron attributes coloured.
     xmlWithXPath(),
     // Overrides the XML support's own source, which knows no names. In a
-    // stylesheet, the XPath in its attributes has its own (xslComplete.ts).
-    completion([xsltCompletions(), documentCompletions(() => handlers.current.outline?.(tab))]),
+    // stylesheet, its XPath has its own (xslNames.ts).
+    completion([xpathCompletions(() => handlers.current.stylesheet?.(tab)), documentCompletions(() => handlers.current.outline?.(tab))]),
     // Pointing at an attribute shows the values it may take.
     attributeHover(
       () => handlers.current.outline?.(tab),
@@ -240,6 +244,7 @@ export function documentExtensions(handlers: { current: DocumentHandlers }, tab:
             if (view.state.doc !== doc) return [];
           }
           problems = mergeProblems(schema, references, languages);
+          for (const f of problems.flatMap((p) => p.fixes ?? [])) fixedText.set(f, doc);
           // Quick fixes, from the schema's outline at each schema problem.
           const outline = handlers.current.outline?.(tab);
           if (outline?.found) {
@@ -251,7 +256,7 @@ export function documentExtensions(handlers: { current: DocumentHandlers }, tab:
             });
           }
         }
-        handlers.current.onProblems(tab, problems);
+        handlers.current.onProblems(tab, problems.filter((p) => p.severity !== "hint"));
         return problems.map((p) => ({
           ...problemRange(view.state, p),
           severity: p.severity,
