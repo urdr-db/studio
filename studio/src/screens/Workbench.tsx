@@ -2783,7 +2783,6 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     const uses = modules.reduce((n, m) => n + m.changes.length, 0);
     const unsaved = modules.filter((m) => storedRef(m.uri)).length;
     onStatus(`Renamed in ${uses} ${uses === 1 ? "place" : "places"}${modules.length > 1 ? ` in ${modules.length} ${r.language === "xslt" ? "stylesheets" : "queries"}` : ""}${unsaved > 1 ? "; save each of them" : ""}`);
-    requestAnimationFrame(() => view.current?.focus());
   };
 
   // The Outline of a stylesheet or XQuery tab, from its text a moment
@@ -3481,7 +3480,11 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           label="New name"
           action="Rename"
           initial={renamingName.name}
-          onClose={() => setRenamingName(undefined)}
+          onClose={() => {
+            setRenamingName(undefined);
+            // Before the dialog is gone, so that no key is lost between.
+            view.current?.focus();
+          }}
           onSubmit={(name) => applyRename(renamingName, name)}
         />
       )}
