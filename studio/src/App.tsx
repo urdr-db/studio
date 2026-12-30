@@ -722,6 +722,7 @@ export function App() {
             <TextSearch
               client={session.client}
               goto={searchFor}
+              canWrite={(database, path) => perms.canWrite(database, path)}
               onLocation={setSearchedAt}
               onOpen={(edit, at) => {
                 setOpen((o) => ({ edit, at, context: null, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));

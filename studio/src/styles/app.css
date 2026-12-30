@@ -4666,6 +4666,146 @@ textarea.input.mono {
   background: var(--tint);
 }
 
+/* ---------- find and replace in a collection ---------- */
+.replace-form {
+  display: grid;
+  gap: 10px;
+}
+
+.replace-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+}
+
+.replace-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.search-where .to-replace {
+  margin-left: auto;
+}
+
+.replace-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.replace-found {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.replace-found ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.replace-documents > li {
+  padding: 6px 0;
+}
+
+.replace-document {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.replace-document .check {
+  min-width: 0;
+}
+
+.replace-document .btn {
+  margin-left: auto;
+}
+
+.check.replace-place {
+  display: grid;
+  grid-template-columns: 16px 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 2px 24px;
+  border-radius: 6px;
+}
+
+.replace-place:hover {
+  background: var(--hover);
+}
+
+.replace-place .line {
+  color: var(--faint);
+  font-size: var(--sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The places line up in the middle: what is before one is cut at its
+   start, what is after it at its end. */
+.replace-place .text {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  font-size: var(--sm);
+  line-height: 20px;
+  white-space: pre;
+  user-select: text;
+}
+
+.replace-place .text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replace-place .before {
+  direction: rtl;
+  text-align: right;
+}
+
+/* Keeps a space before the place at its end, where the line's direction
+   would move it to the start. */
+.replace-place .before bdi::after {
+  content: "\200E";
+}
+
+.replace-place del,
+.replace-place ins {
+  border-radius: 3px;
+  text-decoration: none;
+}
+
+.replace-place del {
+  background: var(--accent-2-tint);
+  text-decoration: line-through;
+}
+
+.replace-place ins {
+  margin-left: 2px;
+  background: color-mix(in srgb, var(--ok) 32%, transparent);
+}
+
+.replace-place.off {
+  color: var(--faint);
+}
+
+.replace-place.off del {
+  background: transparent;
+  text-decoration: none;
+}
+
+.replace-found > .btn,
+.replace-documents > li > .btn {
+  margin: 4px 0 4px 76px;
+}
+
 /* A changed line has a fill, and the changed words in it a deeper one:
    warm for the stored version, green for the user's. */
 .compare .cm-editor.cm-merge-a .cm-changedLine {

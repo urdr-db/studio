@@ -59,6 +59,7 @@ import { RegistersDialog } from "../components/Registers";
 import { databaseRegisters, entriesOf, pointerTo, setDatabaseRegisters, storedEntries, type Entry, type RegisterSettings } from "../lib/registers";
 import type { RegisterSource } from "../editor/registerPicker";
 import { readStored, readToCompare } from "../lib/stored";
+import { onStoredChange } from "../lib/replace";
 import { Icon } from "../components/Icon";
 import { HeadButton } from "../components/PanelHead";
 import { Menu, MoreButton, useContextMenu, type MenuEntry } from "../components/Menu";
@@ -931,6 +932,23 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       patch(id, (t) => ({ loading: "failed", view: "messages", messages: [{ kind: "error", code: err instanceof UrdrError ? err.code : undefined, text: err.message }, ...t.messages] }));
     }
   };
+
+  // A document changed from outside its tab, by a replace in a whole
+  // collection, is read again; one with unsaved changes stays as it is,
+  // and saving it compares the two.
+  const loadNow = useRef(load);
+  loadNow.current = load;
+  useEffect(
+    () =>
+      onStoredChange(({ database, paths }) => {
+        const changed = new Set(paths);
+        for (const t of tabsRef.current) {
+          const d = t.document;
+          if (d && !d.dirty && !t.loading && d.database === database && changed.has(d.path)) void loadNow.current(t.id, d);
+        }
+      }),
+    [],
+  );
 
   // Document tabs kept from the last visit read their document again.
   useEffect(() => {

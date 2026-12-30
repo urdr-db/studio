@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { UrdrError, type Client, type CollectionIndexes } from "@urdr/client";
 import { Icon } from "../components/Icon";
 import { useContextMenu } from "../components/Menu";
+import { ReplaceDialog, type ReplacePlace } from "../components/ReplaceDialog";
 import { Select } from "../components/Select";
 import type { StoredDocument } from "../lib/storage";
 import { countQuery, ELEMENTS, hitsQuery, namedElements, ownQuery, readHit, unitsOf, usesIndex, WHOLE, type Hit, type TextQuery, type Unit } from "../lib/textSearch";
@@ -38,6 +39,8 @@ export interface TextSearchProps {
   client: Client;
   /** A search to run, from the search in the title bar or the address. */
   goto?: SearchPlace & { n: number };
+  /** Whether the user may change what is stored there. */
+  canWrite(database: string, path: string): boolean;
   onLocation(at: SearchPlace): void;
   onOpen(ref: StoredDocument, at: string): void;
   onReveal(ref: StoredDocument): void;
@@ -45,7 +48,7 @@ export interface TextSearchProps {
   onGuide(file: string): void;
 }
 
-export function TextSearch({ client, goto, onLocation, onOpen, onReveal, onQuery, onGuide }: TextSearchProps) {
+export function TextSearch({ client, goto, canWrite, onLocation, onOpen, onReveal, onQuery, onGuide }: TextSearchProps) {
   const [databases, setDatabases] = useState<string[]>();
   const [database, setDatabase] = useState("");
   const [indexes, setIndexes] = useState<{ database: string; list: CollectionIndexes[] }>();
@@ -57,6 +60,7 @@ export function TextSearch({ client, goto, onLocation, onOpen, onReveal, onQuery
   const [found, setFound] = useState<Found>();
   const [error, setError] = useState<string>();
   const [running, setRunning] = useState(false);
+  const [replacing, setReplacing] = useState<ReplacePlace>();
   const stop = useRef<AbortController | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const menu = useContextMenu();
@@ -249,6 +253,11 @@ export function TextSearch({ client, goto, onLocation, onOpen, onReveal, onQuery
               <input type="checkbox" checked={lemma} onChange={(e) => setLemma(e.target.checked)} />
               <span>All forms of a word</span>
             </label>
+            {!!database && canWrite(database, collection) && (
+              <button type="button" className="btn ghost small to-replace" onClick={() => setReplacing({ database, collection, find: text.trim().replace(/^"([^"]*)"$/, "$1") })}>
+                Find and replace…
+              </button>
+            )}
           </div>
         </form>
         <div className="table-wrap hits-wrap">
@@ -325,6 +334,17 @@ export function TextSearch({ client, goto, onLocation, onOpen, onReveal, onQuery
         </div>
       </section>
       {menu.menu}
+      {replacing && (
+        <ReplaceDialog
+          client={client}
+          place={replacing}
+          onClose={() => setReplacing(undefined)}
+          onOpen={(ref) => {
+            setReplacing(undefined);
+            onOpen(ref, "");
+          }}
+        />
+      )}
     </main>
   );
 }

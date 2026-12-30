@@ -48,6 +48,7 @@ test("a document's right-click menu lists its actions, and Delete asks first", a
     "Query this database",
     "What's in this database",
     "Check against schema…",
+    "Find and replace…",
     "Export to folder…",
     "New collection…",
     "Back up",

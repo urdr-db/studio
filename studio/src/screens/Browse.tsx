@@ -20,6 +20,7 @@ import { MoreButton, useContextMenu, type MenuEntry } from "../components/Menu";
 import { Splitter } from "../components/Splitter";
 import { canCheckIndexes, IndexCheck } from "./IndexCheck";
 import { SchemaCheck, type CheckTarget } from "./SchemaCheck";
+import { ReplaceDialog, type ReplacePlace } from "../components/ReplaceDialog";
 import { EDIT_LIMIT } from "../editor/documentEditor";
 import { highlightedBlocks } from "../editor/highlight";
 import { EXPLORER, explorerName, PREVIEW, useStoredSize } from "../lib/layout";
@@ -164,6 +165,7 @@ export interface BrowseProps {
 
 export function Browse({ client, perms, onQuery, onContents, onContext, onEdit, onTransform, goto, project, onOpenFile, onLocation, manage: manageMode = true }: BrowseProps) {
   const [checking, setChecking] = useState<CheckTarget>();
+  const [replacing, setReplacing] = useState<ReplacePlace>();
   const [databases, setDatabases] = useState<string[]>();
   const [treeError, setTreeError] = useState<string>();
   const [children, setChildren] = useState<Map<string, string[]>>(new Map());
@@ -556,6 +558,7 @@ export function Browse({ client, perms, onQuery, onContents, onContext, onEdit, 
       !bar && { label: `Query this ${p.path ? "collection" : "database"}`, onSelect: () => onQuery(collectionQuery(p), null) },
       !!onContents && { label: `What's in this ${p.path ? "collection" : "database"}`, onSelect: () => onContents(p.database, p.path) },
       { label: "Check against schema…", onSelect: () => setChecking({ ...p, document: false }) },
+      perms.canWrite(p.database, p.path) && { label: "Find and replace…", onSelect: () => setReplacing({ database: p.database, collection: p.path }) },
       { label: foldersSupported() ? "Export to folder…" : "Export as zip", onSelect: () => void exportPlace(p) },
       "-",
       !bar && canWrite && { label: "New collection…", onSelect: () => setModal({ kind: "new-collection", place: p }) },
@@ -867,6 +870,21 @@ export function Browse({ client, perms, onQuery, onContents, onContext, onEdit, 
         )}
       </main>
       {contextMenu.menu}
+      {replacing && (
+        <ReplaceDialog
+          client={client}
+          place={replacing}
+          onClose={() => {
+            setReplacing(undefined);
+            // What the listing and the preview show may have changed.
+            void refresh();
+          }}
+          onOpen={(ref) => {
+            setReplacing(undefined);
+            onEdit(ref);
+          }}
+        />
+      )}
       {checking && (
         <SchemaCheck
           client={client}
