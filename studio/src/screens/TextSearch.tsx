@@ -135,16 +135,18 @@ export function TextSearch({ client, goto, onLocation, onOpen, onReveal, onQuery
 
   const located = useRef(onLocation);
   located.current = onLocation;
+  const [asked, setAsked] = useState<string>();
   const submit = () => {
     const words = text.trim();
-    if (!words || !database || !list || !paths) return;
+    if (!words || !paths) return;
+    // Asked before the place's indexes are known: runs once they are.
+    if (!list) return setAsked(words);
     located.current({ database, collection, text: words });
     void run({ database, collection, paths, lemma }, words);
   };
 
   // A search asked for from outside runs once the place's indexes are known.
   const went = useRef(0);
-  const [asked, setAsked] = useState<string>();
   useEffect(() => {
     if (!goto || goto.n === went.current) return;
     went.current = goto.n;
@@ -158,9 +160,9 @@ export function TextSearch({ client, goto, onLocation, onOpen, onReveal, onQuery
     } else input.current?.focus();
   }, [goto]);
   useEffect(() => {
-    if (!asked || !list || text !== asked) return;
+    if (!asked || !list) return;
     setAsked(undefined);
-    submit();
+    if (text.trim() === asked.trim()) submit();
     // Runs when the search asked for can: `submit` reads the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, list, text]);
@@ -197,7 +199,7 @@ export function TextSearch({ client, goto, onLocation, onOpen, onReveal, onQuery
                 Stop
               </button>
             ) : (
-              <button type="submit" className="btn form primary" disabled={!text.trim() || !list || !paths}>
+              <button type="submit" className="btn form primary" disabled={!text.trim() || !paths}>
                 Search
               </button>
             )}
