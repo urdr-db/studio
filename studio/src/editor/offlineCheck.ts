@@ -211,7 +211,7 @@ export async function outlineOffline(project: string, path: string, text: string
  * once; a miss is tried again next time. */
 const shipped = new Map<string, Promise<SchemaOutline>>();
 
-function shippedOutline(file: string): Promise<SchemaOutline> {
+export function shippedOutline(file: string): Promise<SchemaOutline> {
   let p = shipped.get(file);
   if (!p) {
     const doc = `<?xml-model href="${SCHEMAS_SCHEME}${file}" schematypens="http://relaxng.org/ns/structure/1.0"?><x/>`;

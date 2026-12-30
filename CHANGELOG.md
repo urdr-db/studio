@@ -4,6 +4,9 @@
 
 - Stylesheets: Go to Definition and Find References count the arguments of a function called with `=>` rightly, and find the variables used in the `name` of `xsl:element` and `xsl:attribute` and in the `href` of `xsl:result-document`, where they are suggested too. Find References also lists the `xsl:with-param`s that set a parameter.
 - **Format** tidies tags (one space before each attribute, none around `=`, double quotes) and keeps a blank line between elements.
+- Stylesheets: variables, functions, templates, keys and attribute sets that are not declared are marked, all at once, with the name likely meant. Nothing is said of a name that a stylesheet including this one declares. Variables and parameters nothing uses are faded.
+- Stylesheets: element and attribute names in XPath are suggested, those that can stand in that place first, and one that TEI or HTML doesn't have is marked. Suggestions in XPath now include the names of included and imported stylesheets, and a template's parameters in `xsl:with-param`.
+- Quick fixes for these: change a name to the one likely meant, declare a missing variable or parameter, create a missing template or function, and remove a variable or parameter nothing uses.
 - Studio uses the VS Code extension's own files for navigation and formatting, from its repository pinned at `extension/`, instead of copies. After pulling, run `git submodule update --init`.
 
 ## 0.8.0

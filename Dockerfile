@@ -29,6 +29,7 @@ COPY core/clients/typescript core/clients/typescript
 RUN cd core/clients/typescript && npm run build
 COPY core/docs/guide core/docs/guide
 COPY extension/extension/src extension/extension/src
+COPY extension/extension/syntaxes extension/extension/syntaxes
 COPY studio studio
 # Only the server's build (dist/), and no type check: CI checks the code,
 # this image is for looking at it.

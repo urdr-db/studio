@@ -214,5 +214,5 @@ export const problemTheme = EditorView.theme({
 /** The problem dots in the gutter and the popups of marked problems,
  * each problem drawn as its block. Use in place of `lintGutter()`. */
 export function problemPopups(): Extension {
-  return [lintGutter({ tooltipFilter: asBlocks }), linter(null, { tooltipFilter: asBlocks }), problemTheme];
+  return [lintGutter({ tooltipFilter: asBlocks, markerFilter: (all) => all.filter((d) => d.severity !== "hint") }), linter(null, { tooltipFilter: asBlocks }), problemTheme];
 }

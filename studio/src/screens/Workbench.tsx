@@ -31,6 +31,7 @@
 // moment after each change, never to the server.
 import { checkOffline, find, outlineOffline, PROJECT_SCHEME, staticCheck, stylesheetOutlineOffline, VALIDATOR_BUILT, type StaticProblem } from "../editor/offlineCheck";
 import { outputSchemas } from "../editor/xslComplete";
+import { checkNames, type NameProblem } from "../editor/xslNames";
 import { readDocs, type SchemaDocs } from "../editor/schemaDocs";
 import { onOddCompile } from "../editor/odd";
 import { OfflineTransformError, projectUri, transformOffline } from "../editor/offlineTransform";
@@ -62,7 +63,7 @@ import { highlighted, highlightedBlocks, type CodeKind } from "../editor/highlig
 import { below, useDismiss } from "../lib/dismiss";
 import { editorSize, EXPLORER, explorerName, useStoredSize } from "../lib/layout";
 import { clearHistory, finishRun, historyRuns, KEEP_UNSAVED, loadHistory, loadTabs, onHistory, pushHistory, removeHistory, saveTabs, type Run as PastRun, type StoredDocument, type StoredTab } from "../lib/storage";
-import { createFile, fileKind, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, readFile, updateProject, within, writeFile, type FileRef, type Project } from "../lib/projects";
+import { createFile, fileKind, getProject, listEntries, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, readFile, updateProject, within, writeFile, type FileRef, type Project } from "../lib/projects";
 import { tabName } from "../lib/tabname";
 import { textActions } from "../lib/editmenu";
 import { pathAt } from "../editor/pathAt";
@@ -333,10 +334,21 @@ function moduleLanguage(t: Pick<StoredTab, "document" | "file" | "stylesheet" | 
   return "xquery";
 }
 
+/** How long a stored module's text, and the list of stylesheets, is used
+ * for checks before it is read again, in milliseconds. */
+const MODULE_AGE = 30_000;
+/** How much of a database is looked through for the stylesheets that
+ * include a stored one. */
+const MOST_COLLECTIONS = 100;
+const MOST_STYLESHEETS = 200;
+const STYLESHEET = /\.xslt?$/i;
+
+type ModuleTab = Pick<StoredTab, "document" | "file" | "title">;
+
 /** Where a tab's module is, for resolving its includes and imports: a
  * project file at `project:/`, a stored document at `db:/`; other tabs as
  * a stylesheet run reads them, at the project's top. */
-function moduleUri(t: Pick<StoredTab, "document" | "file" | "title">): string {
+function moduleUri(t: ModuleTab): string {
   if (t.file) return projectUri(t.file.path);
   if (t.document) return storedUri(t.document.database, t.document.path);
   return `${PROJECT_SCHEME}${encodeURI(t.title)}`;
@@ -1715,6 +1727,28 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           // A Studio built without the module's static checks.
         }
       }
+      // Its names, of which the compile says little: it stops at the first
+      // error, and meets unknown variables and functions only in a run.
+      if (tab?.stylesheet) {
+        const found = await checkNames(moduleUri(tab), text, stylesheetReader(tab), () => stylesheetsNear(tab)).catch(() => []);
+        const names = found.map((n) => ({ n, p: stylesheetProblem(text, { ...n, line: 0, column: 0 }) }));
+        // The compile's own word for the same mistake is enough: it gets
+        // the fixes. It goes when a stylesheet that includes this one
+        // declares the name, which the compile can't know.
+        const said = new Set<NameProblem>();
+        problems = problems.flatMap((q) => {
+          if (q.source !== "xslt") return [q];
+          const near = names.filter(({ p }) => p.constraint === q.constraint && p.line === q.line).map(({ n }) => n);
+          const named = near.filter((n) => q.message.includes(n.name)).sort((x, y) => y.name.length - x.name.length);
+          const same = named[0] ?? near[0];
+          if (!same) return [q];
+          said.add(same);
+          return same.excused ? [] : [{ ...q, fixes: same.fixes }];
+        });
+        for (const { n, p } of names) {
+          if (!n.excused && !said.has(n)) problems.push({ ...p, severity: n.code === "unused" ? "hint" : "warning", fixes: n.fixes });
+        }
+      }
       const key = schema.schemas.join("\n");
       // A stylesheet is outlined above.
       if (!tab?.stylesheet) {
@@ -1724,6 +1758,10 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
         else if (file && VALIDATOR_BUILT) refreshOutline(id, key, () => outlineOffline(file.project, file.path, text));
       }
       return { problems, languages };
+    },
+    stylesheet: (id) => {
+      const tab = tabsRef.current.find((t) => t.id === id);
+      return tab?.stylesheet ? { uri: moduleUri(tab), read: stylesheetReader(tab) } : undefined;
     },
     checkReferences: (id) => !tabs.find((t) => t.id === id)?.stylesheet,
     outline: (id) => {
@@ -2167,6 +2205,59 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     if (stored) return client ? (await retrieveText(client, stored)).text : undefined;
     const found = await find(projectId, uri);
     return "text" in found ? found.text : undefined;
+  };
+
+  /** Texts of stored modules read lately, so that checking as one types
+   * does not ask the server for each of them every time. */
+  const storedTexts = useRef(new Map<string, { at: number; text: Promise<string | undefined> }>());
+  /** Reads modules for a stylesheet tab: as `readModule`, but stored ones
+   * at most every half a minute. */
+  const stylesheetReader = (tab: ModuleTab) => {
+    const projectId = tab.file?.project ?? project?.id;
+    return (uri: string): Promise<string | undefined> => {
+      const open = tabsRef.current.some((t) => t.document && !t.loading && moduleUri(t) === uri);
+      if (!storedRef(uri) || open) return readModule(uri, projectId);
+      const had = storedTexts.current.get(uri);
+      if (had && Date.now() - had.at < MODULE_AGE) return had.text;
+      const text = readModule(uri, projectId).catch(() => undefined);
+      storedTexts.current.set(uri, { at: Date.now(), text });
+      return text;
+    };
+  };
+
+  /** The stylesheets that may include or import `tab`'s: those of its
+   * project, or of its database, and the open ones. Undefined when the
+   * database has too many to look through or can't be read. */
+  const stylesheetLists = useRef(new Map<string, { at: number; uris: Promise<string[] | undefined> }>());
+  const stylesheetsNear = async (tab: ModuleTab): Promise<string[] | undefined> => {
+    const key = tab.document ? `db ${tab.document.database}` : `project ${tab.file?.project}`;
+    let list = stylesheetLists.current.get(key);
+    if (!list || Date.now() - list.at > MODULE_AGE) {
+      const uris = tab.document ? storedStylesheets(tab.document.database) : projectStylesheets(tab.file?.project);
+      list = { at: Date.now(), uris: uris.catch(() => undefined) };
+      stylesheetLists.current.set(key, list);
+    }
+    const uris = await list.uris;
+    const open = tabsRef.current.filter((t) => t.stylesheet && (tab.document ? t.document?.database === tab.document.database : t.file && t.file.project === tab.file?.project));
+    return uris && [...new Set([...open.map(moduleUri), ...uris])];
+  };
+  const projectStylesheets = async (id: string | undefined): Promise<string[]> => {
+    const p = id === undefined ? undefined : await getProject(id);
+    return p ? (await listEntries(p)).files.filter((f) => STYLESHEET.test(f.path)).map((f) => projectUri(f.path)) : [];
+  };
+  const storedStylesheets = async (database: string): Promise<string[] | undefined> => {
+    if (!client) return undefined;
+    const out: string[] = [];
+    const folders = [""];
+    for (let i = 0; i < folders.length; i++) {
+      if (i >= MOST_COLLECTIONS || out.length > MOST_STYLESHEETS) return undefined;
+      const folder = folders[i]!;
+      const l = await client.listCollection(database, folder);
+      const at = (name: string) => (folder ? `${folder}/${name}` : name);
+      folders.push(...l.collections.map((c) => at(c.slice(c.lastIndexOf("/") + 1))));
+      out.push(...l.resources.filter((r) => STYLESHEET.test(r.name)).map((r) => storedUri(database, at(r.name))));
+    }
+    return out;
   };
 
   /** A module's name as Found shows it. */
