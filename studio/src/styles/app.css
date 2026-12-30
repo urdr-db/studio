@@ -4078,7 +4078,8 @@ textarea.input.mono {
   font-size: var(--sm);
 }
 
-.segmented button[aria-checked="true"] {
+.segmented button[aria-checked="true"],
+.segmented button[aria-selected="true"] {
   background: var(--surface);
   color: var(--text);
   font-weight: 500;
@@ -4666,144 +4667,221 @@ textarea.input.mono {
   background: var(--tint);
 }
 
-/* ---------- find and replace in a collection ---------- */
-.replace-form {
-  display: grid;
-  gap: 10px;
-}
-
-.replace-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 8px;
-}
-
-.replace-options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-
+/* ---------- the Search panel beside the editor ---------- */
 .search-where .to-replace {
   margin-left: auto;
 }
 
-.replace-done {
+.explorer .side-switch {
+  flex: none;
+}
+
+.side-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.side-view[hidden] {
+  display: none;
+}
+
+.search-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search-fields {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.search-fields .replace-toggle {
+  flex: none;
+  width: 18px;
+  height: auto;
+  padding: 0;
+}
+
+.search-inputs {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.search-inputs .input {
+  width: 100%;
+}
+
+.find-box {
+  position: relative;
+}
+
+.find-box .input {
+  padding-right: 84px;
+}
+
+.find-options {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+}
+
+.find-option {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--xs);
+}
+
+.find-option:hover {
+  background: var(--hover);
+}
+
+.find-option[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.search-scope {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.search-done {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
 }
 
-.replace-found {
+.search-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  padding-left: 8px;
+  color: var(--muted);
+  font-size: var(--sm);
+}
+
+.search-results {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  padding: 4px 12px;
-  border-radius: 8px;
-  background: var(--surface);
+  overflow: auto;
 }
 
-.replace-found ul {
+.search-results,
+.search-results ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.replace-documents > li {
-  padding: 6px 0;
+.search-file,
+.search-place {
+  position: relative;
 }
 
-.replace-document {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 28px;
+.search-file .row {
+  gap: 6px;
 }
 
-.replace-document .check {
+.search-file .name {
+  flex: 0 1 auto;
+}
+
+.search-file .folder {
+  flex: 1 1 0;
   min-width: 0;
-}
-
-.replace-document .btn {
-  margin-left: auto;
-}
-
-.check.replace-place {
-  display: grid;
-  grid-template-columns: 16px 44px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  padding: 2px 8px 2px 24px;
-  border-radius: 6px;
-}
-
-.replace-place:hover {
-  background: var(--hover);
-}
-
-.replace-place .line {
-  color: var(--faint);
-  font-size: var(--sm);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-/* The places line up in the middle: what is before one is cut at its
-   start, what is after it at its end. */
-.replace-place .text {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  font-size: var(--sm);
-  line-height: 20px;
-  white-space: pre;
-  user-select: text;
-}
-
-.replace-place .text > span {
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: var(--sm);
 }
 
-.replace-place .before {
-  direction: rtl;
-  text-align: right;
+.search-file .count {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: var(--xs);
+  line-height: 18px;
 }
 
-/* Keeps a space before the place at its end, where the line's direction
-   would move it to the start. */
-.replace-place .before bdi::after {
-  content: "\200E";
+.search-place .row {
+  padding-left: 24px;
+  font-size: var(--sm);
 }
 
-.replace-place del,
-.replace-place ins {
+.search-place .what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.search-place mark,
+.search-place del,
+.search-place ins {
   border-radius: 3px;
+  color: inherit;
   text-decoration: none;
 }
 
-.replace-place del {
+.search-place mark {
+  background: var(--tint);
+}
+
+.search-place del {
   background: var(--accent-2-tint);
   text-decoration: line-through;
 }
 
-.replace-place ins {
-  margin-left: 2px;
+.search-place ins {
   background: color-mix(in srgb, var(--ok) 32%, transparent);
 }
 
-.replace-place.off {
-  color: var(--faint);
+/* What can be done with a file or place shows over its end, under the
+   pointer or once focused. */
+.search-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--surface);
+  opacity: 0;
 }
 
-.replace-place.off del {
-  background: transparent;
-  text-decoration: none;
+.search-file:hover .search-tools,
+.search-place:hover .search-tools,
+.search-tools:focus-within {
+  opacity: 1;
 }
 
-.replace-found > .btn,
-.replace-documents > li > .btn {
-  margin: 4px 0 4px 76px;
+.search-tools .btn.icon {
+  width: 22px;
+  height: 22px;
 }
 
 /* A changed line has a fill, and the changed words in it a deeper one:
