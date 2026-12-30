@@ -26,7 +26,8 @@ import { namesIn, outlineNames, SCAN_LIMIT } from "./xmlComplete";
 import { analyse, namespaceAt, referenceKind, type Analysis } from "./xmlrefs";
 import type { SchemaDocs } from "./schemaDocs";
 import { XSL_ATTRIBUTES, XSL_ELEMENTS } from "@urdr/extension/xsl-docs.ts";
-import { explainName, explanation, type StylesheetTab } from "./xslHints";
+import { explainName, explanation } from "./xslHints";
+import type { StylesheetTab } from "./xslNames";
 import { XSLT_NS } from "./xslComplete";
 
 /** At most this many values are shown; the rest are counted. */

@@ -7,14 +7,9 @@ import { EditorView, keymap, showTooltip, ViewPlugin, type Tooltip, type ViewUpd
 import { load } from "@urdr/extension/code-nav.ts";
 import { readNamespaces } from "@urdr/extension/xpath-names.ts";
 import { hoverXslt, signatureHelp, type Hover, type SignatureHelp } from "@urdr/extension/xsl-hover.ts";
-import type { ModuleReader } from "./codeNavigation";
 import { el } from "./problemCard";
 import { SCAN_LIMIT } from "./xmlComplete";
-import { BUILTINS, inputsOf, parse } from "./xslNames";
-
-/** A stylesheet tab's address and what reads its modules; undefined for
- * other documents. */
-export type StylesheetTab = () => { uri: string; read: ModuleReader } | undefined;
+import { BUILTINS, inputsOf, parse, type StylesheetTab } from "./xslNames";
 
 /** What the name at `offset` of a stylesheet is: a function, template,
  * variable, key or mode, or an element or attribute of the documents it
@@ -23,7 +18,7 @@ export async function explainName(stylesheet: StylesheetTab, text: string, offse
   const tab = stylesheet();
   if (!tab || text.length > SCAN_LIMIT) return undefined;
   const modules = await load(tab.uri, text, tab.read, parse);
-  return hoverXslt(modules, offset, undefined, BUILTINS, [], undefined, await inputsOf(readNamespaces(modules[0]!)));
+  return hoverXslt(modules, offset, undefined, BUILTINS, [], undefined, await inputsOf(readNamespaces(modules[0]!), await tab.own?.()));
 }
 
 /** The inline Markdown the explanations use, as nodes: **bold**, `code`,

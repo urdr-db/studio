@@ -54,8 +54,31 @@ export interface Project {
    * folders are then the folder's, and {@link folders} is empty. */
   folder?: { handle: FileSystemDirectoryHandle; name: string };
   /** Where its folders are published (MOD-03), for a project kept in the
-   * browser; a folder project keeps them in its `.urdr-project.json`. */
+   * browser; a folder project keeps them in its `.urdr-studio.json`. */
   publish?: PublishTarget[];
+  /** Its stylesheets' settings, kept in the same place as those. */
+  xslt?: XsltSettings;
+}
+
+/** How a stylesheet of the project is run, as set in its tab. */
+export interface StylesheetRun {
+  /** Its parameters, as typed. */
+  parameters?: string;
+  initialTemplate?: string;
+  initialMode?: string;
+  assertions?: boolean;
+  /** What it runs over: a file of the project, or a stored document or
+   * collection. */
+  source?: { file: string } | { database: string; path: string };
+}
+
+/** What a project keeps for its stylesheets. */
+export interface XsltSettings {
+  /** The project's own schemas, such as a customised TEI: a file's path,
+   * by the namespace whose names it gives. */
+  schemas: Record<string, string>;
+  /** Each stylesheet's run settings, by its path. */
+  runs: Record<string, StylesheetRun>;
 }
 
 /**
@@ -286,12 +309,15 @@ export function kindMismatch(path: string, text: string): string | undefined {
 
 /** The file a project's settings travel in, in a zip or a folder on disk:
  * its icon, colour, bookmarks, links and publish targets. */
-export const MANIFEST = ".urdr-project.json";
+export const MANIFEST = ".urdr-studio.json";
+
+/** Its name before 0.9: still read, and replaced at the next change. */
+export const OLD_MANIFEST = ".urdr-project.json";
 
 /** Why a name cannot be a file or folder name, or undefined if it can. */
 export function badName(name: string): string | undefined {
   if (!name.trim()) return "Give it a name.";
-  if (name === MANIFEST) return "That name is kept for the project's own settings.";
+  if (name === MANIFEST || name === OLD_MANIFEST) return "That name is kept for the project's own settings.";
   if (name !== name.trim()) return "A name cannot start or end with a space.";
   if (/[/\\]/.test(name)) return "A name cannot hold / or \\.";
   if (name === "." || name === "..") return "That name is taken by the folder itself.";
@@ -461,15 +487,87 @@ export function cleanTargets(v: unknown): PublishTarget[] {
 
 /** A project's files without their text, its folders, and where its
  * folders are published. */
-export async function listEntries(project: Project): Promise<{ files: FileInfo[]; folders: string[]; targets: PublishTarget[] }> {
+export async function listEntries(project: Project): Promise<{ files: FileInfo[]; folders: string[]; targets: PublishTarget[]; xslt: XsltSettings }> {
   if (project.folder) {
     const handle = (await folderOf(project.id)) ?? project.folder.handle;
     const [{ files, folders }, m] = await Promise.all([disk.walk(handle), disk.readManifest(handle)]);
     const links = m?.links && typeof m.links === "object" ? m.links : {};
-    return { files: files.map((f) => (links[f.path] ? { ...f, link: links[f.path] } : f)), folders, targets: cleanTargets(m?.publish) };
+    return { files: files.map((f) => (links[f.path] ? { ...f, link: links[f.path] } : f)), folders, targets: cleanTargets(m?.publish), xslt: cleanXslt(m?.xslt) };
   }
   const files = await listFiles(project.id);
-  return { files: files.map(({ path, updated, link }) => (link ? { path, updated, link } : { path, updated })), folders: project.folders, targets: project.publish ?? [] };
+  return { files: files.map(({ path, updated, link }) => (link ? { path, updated, link } : { path, updated })), folders: project.folders, targets: project.publish ?? [], xslt: cleanXslt(project.xslt) };
+}
+
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** Stylesheet settings as read from a manifest or a record, with what is
+ * not well-formed left out. */
+export function cleanXslt(v: unknown): XsltSettings {
+  const out: XsltSettings = { schemas: {}, runs: {} };
+  for (const [ns, path] of Object.entries(record(record(v).schemas))) if (typeof path === "string" && path) out.schemas[ns] = path;
+  for (const [path, r] of Object.entries(record(record(v).runs))) {
+    const from = record(r);
+    const run: StylesheetRun = {};
+    for (const k of ["parameters", "initialTemplate", "initialMode"] as const) if (typeof from[k] === "string" && from[k]) run[k] = from[k];
+    if (from.assertions === true) run.assertions = true;
+    const s = record(from.source);
+    if (typeof s.file === "string") run.source = { file: s.file };
+    else if (typeof s.database === "string" && typeof s.path === "string") run.source = { database: s.database, path: s.path };
+    if (Object.keys(run).length) out.runs[path] = run;
+  }
+  return out;
+}
+
+/** The settings as a manifest or a record keeps them: nothing, when there
+ * are none. */
+export function keptXslt(s: XsltSettings): { xslt?: XsltSettings } {
+  return Object.keys(s.schemas).length || Object.keys(s.runs).length ? { xslt: s } : {};
+}
+
+/** The settings of a project's stylesheets. */
+export async function xsltSettings(project: string): Promise<XsltSettings> {
+  const handle = await folderOf(project);
+  return cleanXslt(handle ? (await disk.readManifest(handle))?.xslt : (await getProject(project))?.xslt);
+}
+
+/** Changes the settings of a project's stylesheets. */
+export function changeXslt(project: string, f: (s: XsltSettings) => XsltSettings): Promise<void> {
+  // One after the other: a folder's settings are read, changed and written.
+  const next = lastXslt.then(() => changeXsltNow(project, f));
+  lastXslt = next.catch(() => {});
+  return next;
+}
+let lastXslt: Promise<void> = Promise.resolve();
+
+async function changeXsltNow(project: string, f: (s: XsltSettings) => XsltSettings): Promise<void> {
+  const handle = await folderOf(project);
+  if (handle) {
+    await disk.writeManifest(handle, ({ xslt, ...m }) => ({ ...m, ...keptXslt(f(cleanXslt(xslt))) }));
+    await touched(project);
+    return;
+  }
+  await write(async (projects) => {
+    await touch(projects, project, ({ xslt, ...p }) => ({ ...p, ...keptXslt(f(cleanXslt(xslt))) }));
+  });
+}
+
+/** The settings after the files' paths changed: `to` gives a path's new
+ * one, or undefined for a file that is gone. */
+function repathed(v: unknown, to: (path: string) => string | undefined): { xslt?: XsltSettings } {
+  const s = cleanXslt(v);
+  const out: XsltSettings = { schemas: {}, runs: {} };
+  for (const [ns, path] of Object.entries(s.schemas)) {
+    const at = to(path);
+    if (at !== undefined) out.schemas[ns] = at;
+  }
+  for (const [path, run] of Object.entries(s.runs)) {
+    const at = to(path);
+    if (at === undefined) continue;
+    const { source, ...rest } = run;
+    const file = source && "file" in source ? to(source.file) : undefined;
+    out.runs[at] = { ...rest, ...(source && !("file" in source) ? { source } : file !== undefined ? { source: { file } } : {}) };
+  }
+  return keptXslt(out);
 }
 
 /** Where a project's folders are published (MOD-03). */
@@ -480,7 +578,7 @@ export async function listTargets(project: string): Promise<PublishTarget[]> {
 }
 
 /** Changes a project's publish targets, in its record or, for a folder
- * project, in its `.urdr-project.json`. */
+ * project, in its `.urdr-studio.json`. */
 async function retarget(project: string, f: (targets: PublishTarget[]) => PublishTarget[]): Promise<void> {
   const handle = await folderOf(project);
   if (handle) {
@@ -601,6 +699,7 @@ export interface ProjectContent {
   folders: string[];
   files: { path: string; text: string; updated: number; link?: FileLink }[];
   publish?: PublishTarget[];
+  xslt?: XsltSettings;
 }
 
 /** Creates a project with its files, all in one step: if any part is
@@ -617,6 +716,7 @@ export async function createProjectWith(content: ProjectContent): Promise<Projec
     folders: [...new Set(content.folders)].sort(),
     bookmarks: content.bookmarks,
     ...(content.publish?.length ? { publish: content.publish } : {}),
+    ...(content.xslt ? { xslt: content.xslt } : {}),
     created: now,
     updated: now,
   });
@@ -640,7 +740,7 @@ export async function updateProject(id: string, change: Partial<Pick<Project, "n
   await mirror(id);
 }
 
-/** Writes a folder project's settings into its `.urdr-project.json`, so
+/** Writes a folder project's settings into its `.urdr-studio.json`, so
  * they travel with the folder. A folder Studio may not open now gets them
  * at its next change. */
 async function mirror(id: string): Promise<void> {
@@ -661,7 +761,7 @@ async function touched(id: string): Promise<void> {
 }
 
 /** Opens a folder on disk as a project, or finds the project it is
- * already. Its `.urdr-project.json`, if any, gives its settings. */
+ * already. Its `.urdr-studio.json`, if any, gives its settings. */
 export async function openFolderProject(handle: FileSystemDirectoryHandle): Promise<Project> {
   for (const p of await listProjects()) if (p.folder && (await p.folder.handle.isSameEntry(handle))) return p;
   persist();
@@ -700,12 +800,13 @@ export async function moveToFolder(id: string, handle: FileSystemDirectoryHandle
   const links: Record<string, FileLink> = {};
   for (const f of files) if (f.link) links[f.path] = f.link;
   const publish = p.publish?.length ? { publish: p.publish } : {};
-  await disk.writeManifest(handle, () => ({ urdrProject: 1, name: p.name, icon: p.icon, color: p.color, bookmarks: p.bookmarks, links, ...publish }));
+  await disk.writeManifest(handle, () => ({ urdrProject: 1, name: p.name, icon: p.icon, color: p.color, bookmarks: p.bookmarks, links, ...publish, ...keptXslt(cleanXslt(p.xslt)) }));
   await write(async (projects, store) => {
     const now = await done(projects.get(id) as IDBRequest<Project | undefined>);
     if (!now) throw new Error("The project is gone.");
-    // Its publish targets are in the folder now, with the rest.
-    const { publish: _, ...rest } = now;
+    // Its publish targets and stylesheet settings are in the folder now,
+    // with the rest.
+    const { publish: _, xslt: __, ...rest } = now;
     projects.put({ ...rest, folders: [], folder: { handle, name: handle.name }, updated: Date.now() });
     handles.set(id, handle);
     const keys = await done(store.index("project").getAllKeys(id));
@@ -880,7 +981,11 @@ export async function move(project: string, from: string, to: string): Promise<v
   if (handle) {
     await disk.moveEntry(handle, from, to);
     await relink(handle, (links) => Object.fromEntries(Object.entries(links).map(([k, v]) => [within(k, from) ? to + k.slice(from.length) : k, v])));
-    await disk.writeManifest(handle, (m) => (m.publish ? { ...m, publish: movedTargets(cleanTargets(m.publish), from, to) } : m));
+    await disk.writeManifest(handle, ({ xslt, ...m }) => ({
+      ...m,
+      ...(m.publish ? { publish: movedTargets(cleanTargets(m.publish), from, to) } : {}),
+      ...repathed(xslt, (p) => (within(p, from) ? to + p.slice(from.length) : p)),
+    }));
     await touched(project);
     return;
   }
@@ -901,7 +1006,8 @@ export async function move(project: string, from: string, to: string): Promise<v
       files.put({ ...f, path: moved(f.path) });
     }
     const publish = p.publish ? { publish: movedTargets(cleanTargets(p.publish), from, to) } : {};
-    projects.put({ ...p, ...publish, folders: p.folders.map((f) => (within(f, from) ? moved(f) : f)).sort(), updated: Date.now() });
+    const { xslt, ...rest } = p;
+    projects.put({ ...rest, ...publish, ...repathed(xslt, (x) => (within(x, from) ? moved(x) : x)), folders: p.folders.map((f) => (within(f, from) ? moved(f) : f)).sort(), updated: Date.now() });
   });
 }
 
@@ -911,14 +1017,23 @@ export async function remove(project: string, path: string): Promise<void> {
   if (handle) {
     await disk.removeEntry(handle, path);
     await relink(handle, (links) => Object.fromEntries(Object.entries(links).filter(([k]) => !within(k, path))));
-    await disk.writeManifest(handle, (m) => (m.publish ? { ...m, publish: removedTargets(cleanTargets(m.publish), path) } : m));
+    await disk.writeManifest(handle, ({ xslt, ...m }) => ({
+      ...m,
+      ...(m.publish ? { publish: removedTargets(cleanTargets(m.publish), path) } : {}),
+      ...repathed(xslt, (p) => (within(p, path) ? undefined : p)),
+    }));
     await touched(project);
     return;
   }
   await write(async (projects, files) => {
     const all = await done(files.index("project").getAll(project) as IDBRequest<ProjectFile[]>);
     for (const f of all) if (within(f.path, path)) files.delete([project, f.path]);
-    await touch(projects, project, (p) => ({ ...p, folders: p.folders.filter((f) => !within(f, path)), ...(p.publish ? { publish: removedTargets(cleanTargets(p.publish), path) } : {}) }));
+    await touch(projects, project, ({ xslt, ...p }) => ({
+      ...p,
+      folders: p.folders.filter((f) => !within(f, path)),
+      ...(p.publish ? { publish: removedTargets(cleanTargets(p.publish), path) } : {}),
+      ...repathed(xslt, (x) => (within(x, path) ? undefined : x)),
+    }));
   });
 }
 

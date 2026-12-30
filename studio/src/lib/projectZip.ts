@@ -1,11 +1,15 @@
 // A project as a zip file, to share or keep (work package ST-13 part 3,
 // decision `studio-projects`, ST-D18). The archive holds the project's
-// files at their paths, its empty folders, and `.urdr-project.json` with
+// files at their paths, its empty folders, and `.urdr-studio.json` with
 // its icon, colour, bookmarks, the links of its files to stored
 // documents and where its folders are published (MOD-03). Any zip of text files imports, so a folder zipped by hand
 // becomes a project too.
 import {
   MANIFEST,
+  OLD_MANIFEST,
+  cleanXslt,
+  keptXslt,
+  type XsltSettings,
   PROJECT_COLOURS,
   PROJECT_ICONS,
   badName,
@@ -23,7 +27,7 @@ import {
 } from "./projects";
 import { readZip, writeZip, type ZipEntry } from "./zip";
 
-/** What `.urdr-project.json` holds. */
+/** What `.urdr-studio.json` holds. */
 interface Manifest {
   urdrProject: 1;
   name: string;
@@ -34,6 +38,7 @@ interface Manifest {
   links: Record<string, FileLink>;
   /** Where its folders are published, if anywhere. */
   publish?: PublishTarget[];
+  xslt?: XsltSettings;
 }
 
 /** A file name for a project's archive: its name, without characters
@@ -45,11 +50,11 @@ export function zipName(project: Pick<Project, "name">): string {
 
 /** The project as a zip archive. */
 export async function exportProject(project: Project): Promise<Blob> {
-  const [files, { folders, targets }] = await Promise.all([listFiles(project.id), listEntries(project)]);
+  const [files, { folders, targets, xslt }] = await Promise.all([listFiles(project.id), listEntries(project)]);
   const utf8 = new TextEncoder();
   const links: Record<string, FileLink> = {};
   for (const f of files) if (f.link) links[f.path] = f.link;
-  const manifest: Manifest = { urdrProject: 1, name: project.name, icon: project.icon, color: project.color, bookmarks: project.bookmarks, links, ...(targets.length ? { publish: targets } : {}) };
+  const manifest: Manifest = { urdrProject: 1, name: project.name, icon: project.icon, color: project.color, bookmarks: project.bookmarks, links, ...(targets.length ? { publish: targets } : {}), ...keptXslt(xslt) };
   const held = new Set(files.map((f) => parentOf(f.path)));
   // A folder that holds a file comes with it; empty ones are kept as such.
   const empty = folders.filter((d) => ![...held].some((h) => h === d || h.startsWith(`${d}/`)));
@@ -89,13 +94,13 @@ export async function readProjectZip(bytes: Uint8Array, fileName: string): Promi
 
   let manifest: Partial<Manifest> = {};
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  const found = entries.find((e) => e.path === MANIFEST);
+  const found = entries.find((e) => e.path === MANIFEST) ?? entries.find((e) => e.path === OLD_MANIFEST);
   if (found) {
     try {
       const parsed: unknown = JSON.parse(decoder.decode(found.data));
       if (parsed && typeof parsed === "object") manifest = parsed as Partial<Manifest>;
     } catch {
-      skipped.push({ path: MANIFEST, why: "not readable, so the project's icon, colour, bookmarks, links and publish targets were left out" });
+      skipped.push({ path: found.path, why: "not readable, so the project's icon, colour, bookmarks, links and publish targets were left out" });
     }
   }
 
@@ -110,7 +115,7 @@ export async function readProjectZip(bytes: Uint8Array, fileName: string): Promi
     return undefined;
   };
   for (const e of entries) {
-    if (e.path === MANIFEST) continue;
+    if (e.path === MANIFEST || e.path === OLD_MANIFEST) continue;
     const folder = e.path.endsWith("/");
     const path = folder ? e.path.slice(0, -1) : e.path;
     const why = badPath(path);
@@ -158,7 +163,7 @@ export async function readProjectZip(bytes: Uint8Array, fileName: string): Promi
   const name = (typeof manifest.name === "string" && manifest.name.trim()) || fileName.replace(/\.zip$/i, "").trim() || "Imported project";
   const bookmarks = Array.isArray(manifest.bookmarks) ? manifest.bookmarks.filter(isBookmark) : [];
   const publish = cleanTargets(manifest.publish);
-  return { content: { name, icon, color, bookmarks, folders, files: kept, ...(publish.length ? { publish } : {}) }, skipped };
+  return { content: { name, icon, color, bookmarks, folders, files: kept, ...(publish.length ? { publish } : {}), ...keptXslt(cleanXslt(manifest.xslt)) }, skipped };
 }
 
 /** Imports an archive as a new project, all of it or nothing. */

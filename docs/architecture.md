@@ -95,7 +95,11 @@ offer depends on the tab:
   `suggestXslt`: functions, variables, templates and modes, also of the
   modules the stylesheet includes or imports, and the element and
   attribute names of the documents it reads, from the TEI and HTML
-  schemas that ship with Studio.
+  schemas that ship with Studio. A project's own schemas
+  (`ownSchemas.ts`, picked per namespace in `StylesheetSchemas.tsx`)
+  stand in for those in both sources, in the name checks and in hovers;
+  each is outlined by the validator, an ODD compiled first, and read
+  again after half a minute at the earliest.
 
 There is no language server process. The crates `urdr-xq-lsp` and
 `urdr-xq-fmt` are placeholders for a later one. Completion runs in the
@@ -342,10 +346,16 @@ purpose:
 | Query tabs and history | `localStorage` | `lib/storage.ts` |
 | Panel sizes, theme | `localStorage` | `lib/layout.ts`, `lib/theme.ts` |
 | **Projects**: the user's own files and folders | IndexedDB, one record per file | `lib/projects.ts` (decision `studio-projects`) |
-| Projects kept in a folder on disk: the folder's handle in IndexedDB, the files on disk, with `.urdr-project.json` for the project's settings | File System Access API | `lib/folderStore.ts` |
+| Projects kept in a folder on disk: the folder's handle in IndexedDB, the files on disk, with `.urdr-studio.json` for the project's settings | File System Access API | `lib/folderStore.ts` |
 | Project zip files, export and import | downloads and uploads only | `lib/projectZip.ts`, `lib/zip.ts` |
-| Publish targets: a project folder mapped to a collection, with each file's last published version and a hash of its text (MOD-03) | the project record, or `.urdr-project.json` for a folder project | `lib/projects.ts`, `lib/publish.ts` |
+| Publish targets: a project folder mapped to a collection, with each file's last published version and a hash of its text (MOD-03) | the project record, or `.urdr-studio.json` for a folder project | `lib/projects.ts`, `lib/publish.ts` |
+| Stylesheets' settings: the project's own schemas by namespace, and each stylesheet's parameters, source, initial template and mode (Martin's choice) | the project record, or `.urdr-studio.json` for a folder project | `lib/projects.ts` (`XsltSettings`) |
 | Studio's own request log | memory, while the page is open | `lib/requests.ts` |
+
+`.urdr-studio.json` was `.urdr-project.json` before 0.9. The old name is
+still read, in folders and zip files, and the file is replaced by the new
+one at the first change. Paths in the settings follow files that are
+moved, and go when their file is deleted, in Studio.
 
 The server never sees a project. It sees only what the user later stores
 in a database, as an ordinary store; publishing a folder is a series of

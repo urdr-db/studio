@@ -4,7 +4,7 @@
 // The publish dialog first lists what changes, new and changed files and
 // conflicts, then stores them, each checked against the version its last
 // publish left (lib/publish). The mapping is kept with the project, in
-// its `.urdr-project.json` for a folder project, so it travels with the
+// its `.urdr-studio.json` for a folder project, so it travels with the
 // folder, an export and an import.
 import { useCallback, useEffect, useState } from "react";
 import type { Client } from "@urdr/client";

@@ -25,8 +25,7 @@ import { presetKeys } from "./keymaps";
 import type { Found } from "../lib/found";
 import { deleteElementTags, elementActions, findPointers, goToId, goToMatchingTag, joinElements, selectElement, renameElement, splitElement, surroundWithLastTag, surroundWithTags } from "./elementActions";
 import { documentCompletions } from "./xmlComplete";
-import type { ModuleReader } from "./codeNavigation";
-import { xpathCompletions } from "./xslNames";
+import { xpathCompletions, type StylesheetTab } from "./xslNames";
 import { argumentHints } from "./xslHints";
 import { attributeHover } from "./xmlHover";
 import type { SchemaDocs } from "./schemaDocs";
@@ -56,9 +55,9 @@ export interface DocumentHandlers {
   outline?(tab: number): SchemaOutline | undefined;
   /** The documentation the tab's schema texts carry, once read. */
   docs?(tab: number): SchemaDocs | undefined;
-  /** A stylesheet tab's address and what reads its modules, for the
+  /** A stylesheet tab's address, modules and own schemas, for the
    * suggestions in its XPath; undefined for other documents. */
-  stylesheet?(tab: number): { uri: string; read: ModuleReader } | undefined;
+  stylesheet?(tab: number): ReturnType<StylesheetTab>;
   /** Shows the tab's problems, when a key asks to check the text now. */
   onShowProblems?(): void;
   /** Shows what was found, such as the pointers to an id, in the bottom

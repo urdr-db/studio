@@ -13,6 +13,10 @@
 - Previews show the stylesheets, pictures, fonts and media that an HTML output names by a relative address, from the project or the database, next to the source document.
 - **Save as RELAX NG…** in the menu of a TEI ODD saves the schema it compiles to.
 - XQuery: the functions and variables of imported modules are suggested, and so are the functions of `file:`.
+- Stylesheets of a project: **Schemas…** in the tab's menu picks the project's own schema (RELAX NG, XSD or ODD) for a namespace, in place of the TEI and HTML that come with Studio, for suggestions, hovers and checks of names.
+- Stylesheets of a project keep their parameters, source, initial template and mode in the project's settings, and have them again when they are opened.
+- A folder project's settings file is now `.urdr-studio.json`. `.urdr-project.json` is still read, also in zip files, and is replaced at the next change; a Studio from before this doesn't read the new name.
+- Folder projects show `.odd` files.
 - Studio uses the VS Code extension's own files for navigation and formatting, from its repository pinned at `extension/`, instead of copies. After pulling, run `git submodule update --init`.
 
 ## 0.8.0

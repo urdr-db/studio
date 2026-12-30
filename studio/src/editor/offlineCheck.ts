@@ -19,7 +19,7 @@ import type { SchemaOutline } from "@urdr/client";
 import { readFile } from "../lib/projects";
 import type { Op } from "../validator/worker";
 import { compileOdd, ODD_RNG, rewriteOddModels, shippedFile, TEI_SCHEME, teiFile } from "./odd";
-import { normalizeOutline, outputSchemas, SCHEMAS_SCHEME, SHIPPED_PARTS, stylesheetOutline, XHTML_NS } from "./xslComplete";
+import { normalizeOutline, outputNamespaces, outputSchemas, SCHEMAS_SCHEME, SHIPPED_PARTS, stylesheetOutline, XHTML_NS } from "./xslComplete";
 import { VALIDATOR_BUILT } from "../validator/available";
 import { DESKTOP } from "../lib/app";
 import { downloadSchema } from "../lib/desktop";
@@ -231,16 +231,23 @@ export function shippedOutline(file: string): Promise<SchemaOutline> {
 }
 
 /** The outline of a stylesheet tab, `text`: the XSLT schema's, with the
- * TEI or HTML schema of what it writes (xslComplete.ts). Throws when this
- * Studio was built without the validator or the XSLT schema is missing. */
-export async function stylesheetOutlineOffline(text: string): Promise<SchemaOutline> {
+ * TEI or HTML schema of what it writes (xslComplete.ts), or the project's
+ * `own`, given by namespace. Throws when this Studio was built without the
+ * validator or the XSLT schema is missing. */
+export async function stylesheetOutlineOffline(text: string, own: Record<string, string> = {}, ownOutline?: (path: string) => Promise<SchemaOutline>): Promise<SchemaOutline> {
   const xslt = await shippedOutline("xslt30.rnc");
-  const outputs = await Promise.all(
-    outputSchemas(text).map(async (s) => {
+  const mine = outputNamespaces(text, own).flatMap((ns) => own[ns] ?? []);
+  const outputs = await Promise.all([
+    ...outputSchemas(text, own).map(async (s) => {
       const o = await shippedOutline(s.file).catch(() => undefined);
       return o && { elements: normalizeOutline(o.elements, s.as !== undefined ? XHTML_NS : undefined, s.as), schemas: o.schemas };
     }),
-  );
+    // One schema may serve several namespaces.
+    ...[...new Set(mine)].map(async (path) => {
+      const o = await ownOutline?.(path).catch(() => undefined);
+      return o && { elements: normalizeOutline(o.elements), schemas: o.schemas };
+    }),
+  ]);
   return stylesheetOutline(xslt, outputs.filter((o) => o !== undefined));
 }
 
