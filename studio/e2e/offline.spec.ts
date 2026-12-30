@@ -11,7 +11,6 @@ test.use({ baseURL: `http://localhost:${APP_PORT}/` });
 const rail = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name, exact: true });
 const panel = (page: Page) => page.locator(".page:not([hidden])").getByRole("complementary", { name: "Project" });
 const dialog = (page: Page) => page.getByRole("dialog");
-const start = (page: Page) => page.getByRole("region", { name: "Your projects" });
 
 test("the offline app edits a project with no server, and runs it after a login", async ({ page, context }) => {
   await page.goto("./");
@@ -20,19 +19,17 @@ test("the offline app edits a project with no server, and runs it after a login"
   expect(manifest.display).toBe("standalone");
   expect(manifest.icons).toHaveLength(3);
 
-  // The start screen: the login, and the projects, none yet.
-  await expect(page.getByRole("form", { name: "Connect to a server" })).toBeVisible();
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
-
-  // Without a server: Query, Projects and Guides, and no database pages.
-  await expect(page.getByText("Not logged in", { exact: true })).toBeVisible();
+  // It opens as an editor, not as a login: the editor, Projects and Guides,
+  // and nothing about databases but the way to connect.
+  await expect(page.getByRole("banner").getByRole("button", { name: "Connect to a server" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Connect to a server" })).toHaveCount(0);
+  await expect(rail(page, "Editor")).toBeVisible();
   await expect(rail(page, "Browse")).toHaveCount(0);
   await expect(rail(page, "Settings")).toHaveCount(0);
-  // Home works without a server: the projects in place of the databases,
-  // the saved servers to log in to, and no Server band.
+  // Home is where to start: the projects, and no queries or server.
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Projects", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Your servers" })).toContainText("Servers you log in to appear here.");
+  await expect(page.getByRole("region", { name: "Recent queries" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Server", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Field notes");
@@ -51,26 +48,40 @@ test("the offline app edits a project with no server, and runs it after a login"
   await query.pressSequentially("1 + 2");
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.locator(".statusline")).toContainText("Kept in the project");
+  // What takes a server is not there: how a query runs, its results, the
+  // project's databases and the history.
   const run = page.locator(".page:not([hidden])").getByRole("button", { name: /^Run/ });
-  await expect(run).toBeDisabled();
+  const shown = page.locator(".page:not([hidden])");
+  for (const name of [/^Run/, /^Explain/, /^Context/, /^Variables/]) await expect(shown.getByRole("button", { name })).toHaveCount(0);
+  await expect(shown.getByRole("tablist", { name: "Output" }).getByRole("tab")).toHaveText(["Outline", "Found", "Messages"]);
+  await expect(shown.getByText("In the database")).toHaveCount(0);
+  await expect(shown.getByText("History")).toHaveCount(0);
+  await shown.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Copy query" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /database/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await query.click();
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(page.locator(".statusline")).toContainText("Log in to run");
+  await expect(page.locator(".statusline")).toContainText("Connect to a server to run queries");
 
-  // With no network at all, the app opens from its own copy, and the
-  // project is there.
+  // With no network at all, the app opens from its own copy, in the project
+  // that was open, whether its address says so or not.
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
   await context.setOffline(true);
-  await page.reload();
-  await start(page).getByRole("button", { name: "Open Field notes" }).click();
+  await page.goto("about:blank");
+  await page.goto("./");
   await expect(panel(page).getByRole("button", { name: "Project Field notes" })).toBeVisible();
   await panel(page).getByRole("tree", { name: "Project files" }).getByRole("button", { name: "sum.xq" }).click();
   await expect(query).toHaveText("1 + 2");
   await context.setOffline(false);
 
-  // Logging in keeps the page, and the file runs.
-  await page.getByRole("banner").getByRole("button", { name: "Log in" }).click();
+  // The login can be left again. Connecting keeps the page, and the file runs.
+  await page.getByRole("banner").getByRole("button", { name: "Connect to a server" }).click();
+  await page.getByRole("button", { name: "Back to the editor" }).click();
+  await expect(query).toHaveText("1 + 2");
+  await page.getByRole("banner").getByRole("button", { name: "Connect to a server" }).click();
   await page.getByLabel("Address").fill(`localhost:${process.env.URDR_PORT}`);
   await page.getByLabel("User").fill("admin");
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
@@ -80,6 +91,13 @@ test("the offline app edits a project with no server, and runs it after a login"
   await expect(query).toHaveText("1 + 2");
   await run.click();
   await expect(page.getByRole("region", { name: "Results" })).toContainText("3");
+
+  // Disconnecting from a database page goes back to the project.
+  await rail(page, "Browse").click();
+  await expect(page.getByRole("tree", { name: "Databases" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await expect(query).toHaveText("1 + 2");
+  await expect(rail(page, "Browse")).toHaveCount(0);
 });
 
 const GRAMMAR = `<grammar xmlns="http://relaxng.org/ns/structure/1.0" xmlns:sch="http://purl.oclc.org/dsdl/schematron">
@@ -109,7 +127,6 @@ async function newFile(page: Page, name: string) {
 
 test("the offline app checks a project file against its schema with no server", async ({ page, context }) => {
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Letters");
   // Kept in the browser: a test cannot answer the folder picker.
@@ -147,7 +164,6 @@ test("the offline app says once why a schema on the web could not be read", asyn
   // The site refuses browsers, as one without CORS does.
   await page.route("https://schemas.example.org/**", (route) => route.abort("accessdenied"));
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Web schema");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();
@@ -186,7 +202,6 @@ const NAMES = `<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/X
 
 test("the offline app runs a project stylesheet with no server", async ({ page, context }) => {
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Edition");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();
@@ -232,65 +247,37 @@ test("the offline app runs a project stylesheet with no server", async ({ page, 
   await context.setOffline(false);
 });
 
-test("the offline app's start screen folds the login away while no saved server answers", async ({ page }) => {
+test("the offline app asks for a login where the address names a place on a server, and lists the saved servers", async ({ page }) => {
   await page.goto("./");
-  // A project to list, kept in the browser.
-  await start(page).getByRole("button", { name: "New project" }).click();
-  await dialog(page).getByLabel("Name").fill("Gazetteer");
-  await dialog(page).getByRole("radio", { name: "This browser" }).click();
-  await dialog(page).getByRole("button", { name: "Create" }).click();
-  await expect(dialog(page)).toHaveCount(0);
-
-  // Only a server that does not answer is saved: the projects take the
-  // half, and the login waits behind its toggle.
-  await page.evaluate(() =>
-    localStorage.setItem("urdr-studio.servers", JSON.stringify([{ name: "Gone", address: "127.0.0.1:1", user: "admin", color: "#a4521f" }])),
-  );
-  await page.reload();
-  await expect(start(page).getByRole("button", { name: "Open Gazetteer" })).toBeVisible();
-  const fold = page.getByRole("button", { name: /^Connect to a server/ });
-  await expect(fold).toContainText("No saved server answered · 1 saved");
-  await expect(page.getByRole("form", { name: "Connect to a server" })).toHaveCount(0);
-  await fold.click();
-  await expect(page.getByRole("form", { name: "Connect to a server" })).toBeVisible();
-
-  // A saved server that answers: the login shows beside the projects,
-  // its saved servers as tabs.
   await page.evaluate((port) => {
-    const list = JSON.parse(localStorage.getItem("urdr-studio.servers") ?? "[]") as unknown[];
-    list.unshift({ name: "Here", address: `localhost:${port}`, user: "admin", color: "#0f6b55" });
-    localStorage.setItem("urdr-studio.servers", JSON.stringify(list));
+    localStorage.setItem(
+      "urdr-studio.servers",
+      JSON.stringify([
+        { name: "Here", address: `localhost:${port}`, user: "admin", color: "#0f6b55" },
+        { name: "Gone", address: "127.0.0.1:1", user: "admin", color: "#a4521f" },
+      ]),
+    );
   }, process.env.URDR_PORT);
+  // Saved servers alone do not bring the login.
   await page.reload();
   const form = page.getByRole("form", { name: "Connect to a server" });
-  await expect(form).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Connect to a server" })).toBeVisible();
+  await expect(form).toHaveCount(0);
+
+  await page.goto("about:blank");
+  await page.goto("./#/search");
   const tabs = form.getByRole("group", { name: "Saved servers" });
   await expect(tabs.getByRole("button", { name: "Here", exact: true })).toHaveAttribute("aria-pressed", "true");
   await tabs.getByRole("button", { name: "Gone", exact: true }).click();
   await expect(page.getByLabel("Address")).toHaveValue("127.0.0.1:1");
-
-  // Hiding the projects lists the servers in detail, and is kept.
-  await start(page).getByRole("button", { name: "Hide", exact: true }).click();
-  const servers = page.getByRole("group", { name: "Your servers" });
-  await expect(servers.getByText("answering", { exact: true })).toHaveCount(1);
-  await expect(servers.getByText("not answering", { exact: true })).toHaveCount(1);
-  await page.reload();
-  await expect(servers).toBeVisible();
-  // A right-click forgets a server, as on the tabs.
-  await servers.getByRole("button", { name: /^Gone/ }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Forget Gone" }).click();
-  await expect(servers).not.toContainText("Gone");
-  await page.getByRole("button", { name: /^Your projects/ }).click();
-
-  // Start without a server, beside the projects too, opens Studio with no
-  // login.
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
-  await expect(page.getByText("Not logged in", { exact: true })).toBeVisible();
+  await tabs.getByRole("button", { name: "Here", exact: true }).click();
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Search the texts" })).toBeVisible();
 });
 
 test("the offline app suggests from a project file's schema and checks XQuery and XSLT as you type", async ({ page, context }) => {
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Checks");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();
@@ -355,7 +342,6 @@ test("the offline app checks a project file against a TEI ODD it names, compiled
   // The first compile of an ODD against the whole TEI source.
   test.setTimeout(300_000);
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Edition");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();
@@ -400,7 +386,6 @@ test("the offline app checks a project file against a TEI ODD it names, compiled
 
 test("the offline app suggests a stylesheet's xsl: names, the TEI or HTML it writes, and its XPath", async ({ page }) => {
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Stylesheets");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();
@@ -447,7 +432,6 @@ test("the offline app suggests a stylesheet's xsl: names, the TEI or HTML it wri
 
 test("the offline app marks a stylesheet's undeclared, unknown and unused names, fixes them, and suggests names in XPath", async ({ page }) => {
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Names");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();
@@ -509,7 +493,6 @@ test("the offline app marks a stylesheet's undeclared, unknown and unused names,
 
 test("the offline app explains a stylesheet's names, hints a call's arguments, and renames across its modules", async ({ page }) => {
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Rename");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();
@@ -592,7 +575,6 @@ test("the offline app explains a stylesheet's names, hints a call's arguments, a
 
 test("the offline app renames a function in every query of a project that imports it", async ({ page }) => {
   await page.goto("./");
-  await start(page).getByRole("button", { name: "Start without a server" }).click();
   await page.getByRole("button", { name: "New project" }).first().click();
   await dialog(page).getByLabel("Name").fill("Queries");
   await dialog(page).getByRole("radio", { name: "This browser" }).click();

@@ -483,23 +483,12 @@ textarea.input.mono {
   }
 }
 
-/* The login, and in the offline app the projects above it. */
 .connect .start {
   width: 100%;
   max-width: 440px;
   display: flex;
   flex-direction: column;
   gap: 26px;
-}
-
-/* With the projects, the column starts at the top and fills the half, so
-   a folded login can sit at its foot. */
-.connect main:has(.with-projects) {
-  align-items: stretch;
-}
-
-.connect .start.with-projects {
-  max-width: 600px;
 }
 
 .connect form {
@@ -640,12 +629,6 @@ textarea.input.mono {
   flex-wrap: wrap;
 }
 
-.start-head .links {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
 /* Plain words, as links read, with no box around them. */
 .start-head .btn.link {
   padding: 0;
@@ -657,218 +640,6 @@ textarea.input.mono {
 .start-head .btn.link:hover:not(:disabled) {
   background: transparent;
   text-decoration: underline;
-}
-
-/* More room between a section's title and what it lists. */
-.offline-projects .start-head {
-  margin-bottom: 6px;
-}
-
-.offline-projects {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* The saved servers in detail, as filled cards, with room before the
-   form under them. */
-.server-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 18px;
-}
-
-.server-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 56px;
-  padding: 0 12px 0 10px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--selected);
-  color: var(--text);
-  text-align: left;
-}
-
-.server-card:hover {
-  background: var(--hover);
-}
-
-.server-card[aria-pressed="true"] {
-  background: var(--tint);
-}
-
-.server-card .badge {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-}
-
-.server-card .who {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.server-card .who span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.server-card .who > span:first-child {
-  font-weight: 600;
-}
-
-.server-card .who > span:last-child {
-  font-size: var(--sm);
-  color: var(--faint);
-}
-
-.server-card .answer {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--sm);
-  color: var(--faint);
-}
-
-.server-card .answer::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 4px;
-  background: var(--faint);
-  opacity: 0.6;
-}
-
-.server-card .answer.yes {
-  color: var(--accent);
-}
-
-.server-card .answer.yes::before {
-  background: var(--accent);
-  opacity: 1;
-}
-
-.project-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.connect .start {
-  container-type: inline-size;
-}
-
-@container (max-width: 380px) {
-  .project-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.project-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 52px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--selected);
-  color: var(--text);
-  text-align: left;
-}
-
-.project-card:hover {
-  background: var(--hover);
-}
-
-.offline-projects.full .project-card {
-  height: 58px;
-}
-
-.project-card .who {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.project-card .who span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-card .who span:first-child {
-  font-weight: 600;
-}
-
-.project-card .who span:last-child {
-  font-size: var(--sm);
-  color: var(--faint);
-}
-
-/* Start without a server, in the middle under the projects. */
-.empty-projects {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-}
-
-/* A folded part of the start screen: the login while no saved server
-   answers, or the projects while the servers are listed. */
-.connect .fold {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  height: 48px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--selected);
-  color: var(--text);
-  text-align: left;
-}
-
-.connect .fold:hover {
-  background: var(--hover);
-}
-
-.connect .fold .what {
-  flex: none;
-  font-size: var(--md);
-  font-weight: 600;
-}
-
-.connect .fold .faint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--sm);
-}
-
-/* The folded login sits at the foot of the half. */
-.connect .fold.bottom {
-  margin-top: auto;
 }
 
 .notice {
@@ -1243,6 +1014,11 @@ textarea.input.mono {
 .statusline .first {
   margin-left: 23px;
   color: var(--text);
+}
+
+/* Without a server there is no dot before it. */
+.statusline .first:first-child {
+  margin-left: 67px;
 }
 
 /* The server's address, which the title bar showed before; its saved
@@ -1687,7 +1463,6 @@ textarea.input.mono {
 .quiet .value {
   color: var(--text);
 }
-
 
 /* Drawn on the page's body (a portal) at its button, like every floating box. */
 .popover {
@@ -2730,7 +2505,6 @@ textarea.input.mono {
 .faint {
   color: var(--faint);
 }
-
 
 .btn.compact {
   height: 26px;
@@ -4245,7 +4019,6 @@ textarea.input.mono {
   padding-bottom: 5px;
   line-height: 1.3;
 }
-
 
 .row.guide .name,
 .row.folder .name {
@@ -6237,7 +6010,6 @@ textarea.input.mono {
 .dialog-form .kind-field {
   margin-top: -8px;
 }
-
 
 /* The schema languages, under Schema in a new file's kinds. */
 .segmented.wide.sub {

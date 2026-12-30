@@ -911,7 +911,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       // The offline app: the document is read once the user logs in.
       if (!waiting.current.has(id)) {
         waiting.current.add(id);
-        patch(id, (t) => ({ loading: "failed", view: "messages", messages: [{ kind: "info", text: `Log in to a server to open ${ref.database} / ${ref.path}.` }, ...t.messages] }));
+        patch(id, (t) => ({ loading: "failed", view: "messages", messages: [{ kind: "info", text: `Connect to a server to open ${ref.database} / ${ref.path}.` }, ...t.messages] }));
       }
       return;
     }
@@ -1570,8 +1570,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
 
   /** Says that running needs a server, in the offline app before a login. */
   const offline = (id: number) => {
-    note(id, { kind: "info", text: "Log in to a server to run queries and stylesheets. Editing works without one." }, true);
-    onStatus("Log in to run");
+    note(id, { kind: "info", text: "A query runs on an Urðr server. Connect to one to run it." }, true);
+    onStatus("Connect to a server to run queries");
   };
 
   const execute = async (mode: "run" | "explain") => {
@@ -1745,7 +1745,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       return;
     }
     if (!client && !sourceTab && tab.context) {
-      note(id, { kind: "error", text: `${tab.context.database} / ${tab.context.path} is stored on a server.`, hint: "Log in to run over it, or pick an open tab as Source." }, true);
+      note(id, { kind: "error", text: `${tab.context.database} / ${tab.context.path} is stored on a server.`, hint: "Connect to run over it, or pick an open tab as Source." }, true);
       onStatus("Not run");
       return;
     }
@@ -2288,7 +2288,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     const placed = (kind: NewKind) =>
       project && projectParts.newFile
         ? item(kind, () => projectParts.newFile!(kind), `in ${project.name}`)
-        : item(kind, () => setNewDocument(kind), client ? "in the database" : "Log in or open a project", !client);
+        : item(kind, () => setNewDocument(kind), client ? "in the database" : "in a project", !client);
     return [
       item("xquery", () => addTab()),
       item("xpath", () => addTab("", undefined, true)),
@@ -2341,7 +2341,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       !!where && { label: "Copy path", hint: where, onSelect: () => void navigator.clipboard?.writeText(where) },
       !!ref && { label: "Show in Browse", onSelect: () => onReveal(ref) },
       !!project && !!ref && { label: "Save a copy to project…", onSelect: () => setSavingTo(t.id) },
-      !!file && (projectParts.linkOf?.(file.path)
+      !!client && !!file && (projectParts.linkOf?.(file.path)
         ? { label: "Update the database copy", hint: `${projectParts.linkOf(file.path)!.database}/${projectParts.linkOf(file.path)!.path}`, onSelect: () => void saveFileToDatabase(file) }
         : { label: "Copy to database…", onSelect: () => void saveFileToDatabase(file) }),
       !!project && !ref && !file && !query && { label: "Save to project…", hint: `${mod}S`, onSelect: () => setSavingTo(t.id) },
@@ -2893,7 +2893,10 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     outlineTimer.current = window.setTimeout(() => setOutlineTick((n) => n + 1), 300);
   };
   const activeLanguage = moduleLanguage(active);
-  const showOutline = active.view === "outline" && !!activeLanguage;
+  // Without a server a query has no results or plan, only its outline.
+  const withoutServer = (t: Tab, v: Tab["view"]) => !client && !editsXml(t) && ((v === "results" && t.run.items.length === 0) || (v === "plan" && t.explained.plan === undefined));
+  const shownView = !withoutServer(active, active.view) ? active.view : activeLanguage ? "outline" : "messages";
+  const showOutline = shownView === "outline" && !!activeLanguage;
   const outline = useMemo(() => {
     if (!showOutline || !activeLanguage) return [];
     const text = tabText(active.id);
@@ -2923,8 +2926,9 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           initial={{ files: 3, database: 2, history: 2 }}
           sections={[
             { id: "files", label: "Project", title: projectParts.title, tools: projectParts.tools, children: projectParts.files },
-            ...(projectParts.bookmarks ? [{ id: "database", label: "In the database", tools: projectParts.bookmarkTools, children: projectParts.bookmarks }] : []),
-            {
+            // What belongs to a server shows only while connected to one.
+            ...(client && projectParts.bookmarks ? [{ id: "database", label: "In the database", tools: projectParts.bookmarkTools, children: projectParts.bookmarks }] : []),
+            ...(client ? [{
               id: "history",
               label: "History",
               tools: history.length > 0 && <HeadButton label="Clear" onClick={() => setHistory(clearHistory())} />,
@@ -2952,7 +2956,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           ))}
         </div>
               ),
-            },
+            }] : []),
           ]}
         />
         </div>
@@ -3100,6 +3104,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                           trigger={contextButton}
                           value={active.context}
                           lister={lister}
+                          stored={!!client}
                           title="Source document"
                           hint="The document the stylesheet transforms. Without one, name an initial template under Parameters."
                           openTabs={tabs
@@ -3143,7 +3148,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                       options={TIMEOUTS.some((t) => t.value === active.timeoutMs) ? TIMEOUTS : [...TIMEOUTS, { value: active.timeoutMs, label: formatMs(active.timeoutMs) }]}
                       onChange={(timeoutMs) => patch(active.id, () => ({ timeoutMs }))}
                     />
-                    <Select variant="quiet" label="Cores" prefix="Cores" value={active.cores ?? 0} options={CORES} onChange={(cores) => patch(active.id, () => ({ cores: cores || undefined }))} />
+                    {client && <Select variant="quiet" label="Cores" prefix="Cores" value={active.cores ?? 0} options={CORES} onChange={(cores) => patch(active.id, () => ({ cores: cores || undefined }))} />}
                   </>
                 )
               }
@@ -3157,7 +3162,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                   <button
                     type="button"
                     className="btn primary"
-                    title={client || VALIDATOR_BUILT ? `Run${client ? "" : " in this browser"} (${navigator.platform.startsWith("Mac") ? "⌘Enter" : "Ctrl+Enter"})` : "Log in to a server to run"}
+                    title={client || VALIDATOR_BUILT ? `Run${client ? "" : " in this browser"} (${navigator.platform.startsWith("Mac") ? "⌘Enter" : "Ctrl+Enter"})` : "This Studio was built without its XSLT processor"}
                     disabled={!client && !VALIDATOR_BUILT}
                     onClick={() => void execute("run")}
                   >
@@ -3169,6 +3174,9 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           ) : (
           <div className="pickers">
             <Place tab={active} onReveal={() => onReveal(active.document!)} />
+            {/* How a query runs, which takes a server. */}
+            {client && (
+            <>
             <span style={{ position: "relative" }}>
               <button ref={contextButton} type="button" className="quiet" aria-expanded={contextOpen} onClick={() => setContextOpen((o) => !o)}>
                 Context <span className="value">{active.context ? `${active.context.database} / ${active.context.path}` : "none"}</span>
@@ -3212,6 +3220,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
               onChange={(timeoutMs) => patch(active.id, () => ({ timeoutMs }))}
             />
             <Select variant="quiet" label="Cores" prefix="Cores" value={active.cores ?? 0} options={CORES} onChange={(cores) => patch(active.id, () => ({ cores: cores || undefined }))} />
+            </>
+            )}
             <span className="tools">
               {moreButton}
               {active.document && (
@@ -3235,15 +3245,17 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                   Save…
                 </button>
               )}
-              <button type="button" className="btn" title={client ? "Explain (Shift+Ctrl+Enter)" : "Log in to a server to explain"} disabled={running || !client} onClick={() => void execute("explain")}>
-                Explain
-              </button>
+              {client && (
+                <button type="button" className="btn" title="Explain (Shift+Ctrl+Enter)" disabled={running} onClick={() => void execute("explain")}>
+                  Explain
+                </button>
+              )}
               {running ? (
                 <button type="button" className="btn" title="Cancel (Esc)" onClick={cancel}>
                   Cancel
                 </button>
-              ) : (
-                <button type="button" className="btn primary" title={client ? `Run (${navigator.platform.startsWith("Mac") ? "⌘Enter" : "Ctrl+Enter"})` : "Log in to a server to run"} disabled={!client} onClick={() => void execute("run")}>
+              ) : client && (
+                <button type="button" className="btn primary" title={`Run (${navigator.platform.startsWith("Mac") ? "⌘Enter" : "Ctrl+Enter"})`} onClick={() => void execute("run")}>
                   Run
                 </button>
               )}
@@ -3269,7 +3281,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           </div>
         </section>
         <Splitter axis="y" label="Resize the editor" value={editorHeight} size={editorSizes} onChange={setEditorHeight} onReset={resetEditorHeight} />
-        <section className="panel results" aria-label={isXml(active) ? "Checks" : "Results"}>
+        <section className="panel results" aria-label={isXml(active) || (!client && !active.stylesheet) ? "Checks" : "Results"}>
           <div className="results-head">
             <div role="tablist" aria-label="Output" style={{ display: "flex", gap: 20 }}>
               {(active.stylesheet
@@ -3279,8 +3291,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                   : activeLanguage
                     ? (["results", "plan", "outline", "found", "messages"] as const)
                     : (["results", "plan", "messages"] as const)
-              ).map((v) => (
-                <button key={v} type="button" role="tab" className="ptab" aria-selected={active.view === v} onClick={() => patch(active.id, () => ({ view: v }))}>
+              ).filter((v) => !withoutServer(active, v)).map((v) => (
+                <button key={v} type="button" role="tab" className="ptab" aria-selected={shownView === v} onClick={() => patch(active.id, () => ({ view: v }))}>
                   {v === "results" ? "Results" : v === "plan" ? "Plan" : v === "problems" ? "Problems" : v === "found" ? "Found" : v === "outline" ? "Outline" : "Messages"}
                   {v === "problems" && !!active.problems?.length && <span className="count">{active.problems.length}</span>}
                   {v === "found" && !!active.found?.items.length && <span className="count">{active.found.total}</span>}
@@ -3290,14 +3302,14 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                 </button>
               ))}
             </div>
-            {active.view === "messages" && active.messages.length > 0 && (
+            {shownView === "messages" && active.messages.length > 0 && (
               <span className="info">
                 <button type="button" className="btn ghost" onClick={() => patch(active.id, () => ({ messages: [] }))}>
                   Clear
                 </button>
               </span>
             )}
-            {active.view === "plan" && explained.status === "done" && explained.plan !== undefined && (
+            {shownView === "plan" && explained.status === "done" && explained.plan !== undefined && (
               <span className="info">
                 {explained.elapsedMs !== undefined && <span>Planned in {formatMs(explained.elapsedMs)}</span>}
                 <button type="button" className="btn ghost" aria-pressed={planAsText} onClick={() => setPlanAsText((t) => !t)}>
@@ -3305,19 +3317,19 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                 </button>
               </span>
             )}
-            {active.view === "results" && active.stylesheet && run.status === "done" && run.elapsedMs !== undefined && (
+            {shownView === "results" && active.stylesheet && run.status === "done" && run.elapsedMs !== undefined && (
               <span className="info">
                 <span>
                   {active.outputs?.length ?? 0} {active.outputs?.length === 1 ? "output" : "outputs"} · {formatMs(run.elapsedMs)}
                 </span>
               </span>
             )}
-            {active.view === "results" && run.status === "done" && !!run.changed && run.items.length === 0 && (
+            {shownView === "results" && run.status === "done" && !!run.changed && run.items.length === 0 && (
               <span className="info">
                 <ChangedChip run={run} />
               </span>
             )}
-            {active.view === "results" && run.items.length > 0 && (
+            {shownView === "results" && run.items.length > 0 && (
               <span className="info">
                 {run.status === "done" && !!run.changed && <ChangedChip run={run} />}
                 <span>
@@ -3348,8 +3360,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
               </span>
             )}
           </div>
-          <div className="results-body" role="tabpanel" aria-label={active.view}>
-            {active.view === "problems" &&
+          <div className="results-body" role="tabpanel" aria-label={shownView}>
+            {shownView === "problems" &&
               (active.loading === "loading" ? (
                 <div className="placeholder">Opening the document…</div>
               ) : active.loading === "failed" ? (
@@ -3410,7 +3422,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                   </div>
                 ))
               ))}
-            {active.view === "found" && (
+            {shownView === "found" && (
               <FoundList
                 found={active.found}
                 xpath={editsXml(active)}
@@ -3422,7 +3434,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
               />
             )}
             {showOutline && <OutlineList entries={outline} onGo={(e) => reveal(active.id, e.from, e.to)} />}
-            {active.view === "results" && active.stylesheet && (
+            {shownView === "results" && active.stylesheet && (
               <Outputs
                 outputs={active.outputs ?? []}
                 status={run.status}
@@ -3435,7 +3447,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                 onPreview={(i) => patch(active.id, (t) => ({ scripts: { source: sourceKey(t), at: allowedScripts(t).filter((x) => x !== i) }, previews: t.previews?.includes(i) ? t.previews.filter((x) => x !== i) : [...(t.previews ?? []), i] }))}
               />
             )}
-            {active.view === "results" &&
+            {shownView === "results" &&
               !active.stylesheet &&
               (run.items.length === 0 ? (
                 <div className="placeholder">
@@ -3460,7 +3472,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                   ))}
                 </ol>
               ))}
-            {active.view === "plan" &&
+            {shownView === "plan" &&
               (explained.status === "running" ? (
                 <div className="placeholder">Explaining…</div>
               ) : explained.plan !== undefined ? (
@@ -3472,7 +3484,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
               ) : (
                 <div className="placeholder">{explained.status === "failed" ? "The plan failed; see Messages." : "Explain a query to see the plan it would run with."}</div>
               ))}
-            {active.view === "messages" &&
+            {shownView === "messages" &&
               (active.messages.length === 0 ? (
                 <div className="placeholder">No messages.</div>
               ) : (
@@ -3495,7 +3507,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                 ))
               ))}
           </div>
-          {active.view === "plan" && explained.status === "done" && explained.plan !== undefined && !planAsText && <PlanLegend />}
+          {shownView === "plan" && explained.status === "done" && explained.plan !== undefined && !planAsText && <PlanLegend />}
         </section>
       </main>
       {contextMenu.menu}
@@ -3802,9 +3814,9 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     return [
       t.id === activeId && { label: "Keep in the project now", hint: navigator.platform.startsWith("Mac") ? "⌘S" : "Ctrl+S", onSelect: () => void keepFile() },
       t.id === activeId && xml && { label: "Format", hint: "Shift+Alt+F", onSelect: formatDocument },
-      projectParts.linkOf?.(t.file!.path)
+      !!client && (projectParts.linkOf?.(t.file!.path)
         ? { label: "Update the database copy", hint: `${projectParts.linkOf(t.file!.path)!.database}/${projectParts.linkOf(t.file!.path)!.path}`, onSelect: () => void saveFileToDatabase(t.file!) }
-        : { label: "Copy to database…", onSelect: () => void saveFileToDatabase(t.file!) },
+        : { label: "Copy to database…", onSelect: () => void saveFileToDatabase(t.file!) }),
       { label: xml ? "Copy text" : "Copy query", onSelect: () => void navigator.clipboard?.writeText(tabText(t.id)) },
       { label: "Copy path", hint: t.file!.path, onSelect: () => void navigator.clipboard?.writeText(t.file!.path) },
       "-" as const,
@@ -4040,6 +4052,7 @@ function ContextForm({
   title = "Context document",
   hint = "Run queries against a stored document, so that // searches it.",
   lister,
+  stored = true,
   openTabs,
   onTab,
   onDone,
@@ -4050,6 +4063,8 @@ function ContextForm({
   hint?: string;
   /** Names on the server, suggested as the user types. */
   lister?: Lister;
+  /** Whether a stored document can be named; not without a server. */
+  stored?: boolean;
   /** Open tabs whose text may be picked instead of a stored document,
    * with `onTab`: a stylesheet's source, sent as it is, saved or not. */
   openTabs?: { id: number; title: string; picked: boolean }[];
@@ -4079,6 +4094,8 @@ function ContextForm({
       }}
     >
       <span style={{ color: "var(--muted)" }}>{hint}</span>
+      {stored && (
+        <>
       <label className="field">
         <span>Database</span>
         <Combobox label="Database" value={database} onChange={setDatabase} suggest={suggestions.databases} listRef={databaseList} autoFocus />
@@ -4095,9 +4112,12 @@ function ContextForm({
           placeholder="collection/document.xml"
         />
       </label>
+        </>
+      )}
+      {!stored && !openTabs?.length && <span>Open the document in a tab first.</span>}
       {onTab && !!openTabs?.length && (
         <div className="field" role="group" aria-label="Open tabs">
-          <span>Or an open tab, as it is now</span>
+          <span>{stored ? "Or an open tab" : "An open tab"}, as it is now</span>
           <div className="chips">
             {openTabs.map((t) => (
               <button key={t.id} type="button" className={`btn ghost small${t.picked ? " active" : ""}`} aria-pressed={t.picked} onClick={() => onTab(t.id)}>
