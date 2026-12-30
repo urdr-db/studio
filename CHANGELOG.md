@@ -15,6 +15,7 @@
 - A previewed page with scripts says that they are off, and **Allow scripts in this preview** runs them, for that preview until it is closed. They can't reach Studio or the login. Not in the desktop app.
 - **Save as RELAX NG…** in the menu of a TEI ODD saves the schema it compiles to.
 - XQuery: the functions and variables of imported modules are suggested, and so are the functions of `file:`.
+- XQuery: `doc("…/")` suggests a collection's documents also right after `collection("…/")` named the same collection.
 - Stylesheets of a project: **Schemas…** in the tab's menu picks the project's own schema (RELAX NG, XSD or ODD) for a namespace, in place of the TEI and HTML that come with Studio, for suggestions, hovers and checks of names.
 - Stylesheets of a project keep their parameters, source, initial template and mode in the project's settings, and have them again when they are opened.
 - A folder project's settings file is now `.urdr-studio.json`. `.urdr-project.json` is still read, also in zip files, and is replaced at the next change; a Studio from before this doesn't read the new name.

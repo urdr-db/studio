@@ -152,6 +152,23 @@ test("suggests databases, collections and documents inside collection() and doc(
   await expect(page.locator(".result pre")).toHaveText(["letter"]);
 });
 
+test("doc() suggests a collection's documents after collection() looked in the same place", async ({ page }) => {
+  const c = await admin();
+  await c.createDatabase("looked");
+  await c.createCollection("looked", "letters");
+  await c.storeDocument("looked", "letters/haller.xml", "<letter/>");
+  await c.close();
+
+  await login(page);
+  await query(page, 'collection("looked/letters/');
+  // Long enough for the listing to be asked for and kept: it holds no
+  // collections, so nothing shows that it has come.
+  await page.waitForTimeout(1000);
+  await expect(list(page)).toBeHidden();
+  await query(page, 'doc("looked/letters/');
+  await expect(option(page, "haller.xml")).toBeVisible();
+});
+
 test("suggests the names a document already uses", async ({ page }) => {
   const c = await admin();
   await c.createDatabase("completing-xml");

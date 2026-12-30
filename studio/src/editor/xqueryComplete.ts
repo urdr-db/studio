@@ -187,7 +187,9 @@ export function xqueryCompletions(lister: () => Lister | undefined, imported: Im
     } else {
       const [database, ...rest] = typed.slice(0, slash).split("/");
       const path = rest.join("/");
-      options = await cached(`${database}\n${path}`, async () => {
+      // The key says whether documents are in the list: collection() leaves
+      // them out, and doc() may ask about the same collection right after.
+      options = await cached(`${database}\n${path}\n${wantDocuments}`, async () => {
         const l = await list.collection(database!, path);
         const own = (full: string) => full.slice(full.lastIndexOf("/") + 1);
         return [
