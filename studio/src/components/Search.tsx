@@ -1,7 +1,7 @@
 // The search in the title bar, Studio's command palette: Ctrl+K (⌘K on a
 // Mac) or a click puts the cursor in it, and a glass list under it finds
 // Studio's commands, the databases, their collections and documents, and
-// the guide's pages. Typing a path such as `dict/haller/` lists what is in
+// the guide's pages, and hands words to the Search page. Typing a path such as `dict/haller/` lists what is in
 // that collection. Arrow keys move through the list, Enter picks, Escape
 // leaves (docs/design.md, "Layout").
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -31,6 +31,8 @@ export interface SearchProps {
   /** Shows a database, a collection or (with `document`) a document in Browse. */
   onBrowse(database: string, path: string, document?: string): void;
   onGuide(file: string): void;
+  /** Searches what the documents say, on the Search page. */
+  onSearchTexts(text: string): void;
 }
 
 interface Result {
@@ -75,7 +77,7 @@ function best<T>(items: T[], text: (t: T) => string, q: string): T[] {
     .map((x) => x.item);
 }
 
-export function Search({ client, commands, onBrowse, onGuide }: SearchProps) {
+export function Search({ client, commands, onBrowse, onGuide, onSearchTexts }: SearchProps) {
   const input = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLSpanElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -206,10 +208,16 @@ export function Search({ client, commands, onBrowse, onGuide }: SearchProps) {
         out.push({ key: `g:${p.file}`, group: "Guides", icon: "book", label: p.title, run: () => onGuide(p.file) });
       }
     }
+    // Last, so that it never takes Enter from something found by its name.
+    // A typed path is a place, not words.
+    if (q && client && dir === undefined) {
+      const words = text.trim();
+      out.push({ key: "texts", group: "In the texts", icon: "search", label: `Search the texts for “${words}”`, run: () => onSearchTexts(words) });
+    }
     // Keep the groups together, in the order they first appear.
     const order = [...new Set(out.map((r) => r.group))];
     return order.flatMap((g) => out.filter((r) => r.group === g));
-  }, [commands, places, listed, q, dir, slash, text, onBrowse, onGuide]);
+  }, [commands, places, listed, q, dir, slash, text, client, onBrowse, onGuide, onSearchTexts]);
 
   useEffect(() => setActive(0), [q]);
 

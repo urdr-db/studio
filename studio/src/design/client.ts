@@ -746,6 +746,17 @@ class DesignServer {
     if (/\berror\s*\(/.test(query)) throw new UrdrError(W3C_ERRORS, "err", "FOER0000", "the query called fn:error", undefined, false);
     const ref = /(?:collection|doc)\(\s*["']([^"']+)["']\s*\)/.exec(query)?.[1] ?? (options.context ? `${options.context.database}/${options.context.path}` : undefined);
     const docs = ref ? this.documentsUnder(ref) : [];
+    // The Search page: the documents that hold the first word, roughly.
+    if (/\bft:snippet\(/.test(query) && typeof options.variables?.q === "string") {
+      const word = /[\p{L}\p{N}]+/u.exec(options.variables.q)?.[0] ?? "";
+      return docs.flatMap(([path, s]) => {
+        const text = s.text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+        const at = word ? text.toLowerCase().indexOf(word.toLowerCase()) : -1;
+        if (at < 0) return [];
+        const end = at + word.length;
+        return [item("element", `<hit uri="/${ref!.split("/")[0]}/${path}" path="/*[1]" name="p"><snippet>…${text.slice(Math.max(0, at - 90), at)}<mark>${text.slice(at, end)}</mark>${text.slice(end, end + 90)}…</snippet></hit>`)];
+      });
+    }
     if (/^\s*count\s*\(/.test(query)) return [item("atomic", String(docs.length || 3), "xs:integer")];
     if (/\/\/title\b|\/title\b/.test(query) && docs.length) {
       return docs.flatMap(([, s]) => (/<title>[^<]*<\/title>/.exec(s.text)?.[0] ? [item("element", /<title>[^<]*<\/title>/.exec(s.text)![0])] : []));

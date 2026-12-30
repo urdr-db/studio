@@ -7,18 +7,22 @@
 //
 //   #/home  #/query  #/projects  #/admin  #/logs
 //   #/browse  #/browse/<database>/<collection path>?doc=<name>
+//   #/search  #/search/<database>/<collection path>?q=<words>
 //   #/guides/<file>
 
-export type Page = "home" | "query" | "projects" | "browse" | "admin" | "logs" | "guides";
+export type Page = "home" | "query" | "projects" | "browse" | "search" | "admin" | "logs" | "guides";
 
-const PAGES: readonly Page[] = ["home", "query", "projects", "browse", "admin", "logs", "guides"];
+const PAGES: readonly Page[] = ["home", "query", "projects", "browse", "search", "admin", "logs", "guides"];
 
 export interface Route {
   page: Page;
-  /** Browse: the database, collection and document shown. */
+  /** Browse: the database, collection and document shown. Search: the
+   * database and collection searched. */
   database?: string;
   path?: string;
   document?: string;
+  /** Search: the words searched for. */
+  text?: string;
   /** Guides: the page's file. */
   guide?: string;
 }
@@ -30,6 +34,10 @@ export function toHash(route: Route): string {
   if (route.page === "browse" && route.database) {
     const where = [route.database, route.path].filter(Boolean).map((s) => enc(s!)).join("/");
     return `#/browse/${where}${route.document ? `?doc=${encodeURIComponent(route.document)}` : ""}`;
+  }
+  if (route.page === "search" && route.database) {
+    const where = [route.database, route.path].filter(Boolean).map((s) => enc(s!)).join("/");
+    return `#/search/${where}${route.text ? `?q=${encodeURIComponent(route.text)}` : ""}`;
   }
   if (route.page === "guides" && route.guide) return `#/guides/${enc(route.guide)}`;
   return `#/${route.page}`;
@@ -49,6 +57,10 @@ export function fromHash(hash: string): Route | undefined {
   if (page === "browse" && rest.length) {
     const document = new URLSearchParams(m[3] ?? "").get("doc") ?? undefined;
     return { page, database: rest[0], path: rest.slice(1).join("/"), ...(document ? { document } : {}) };
+  }
+  if (page === "search" && rest.length) {
+    const text = new URLSearchParams(m[3] ?? "").get("q") ?? undefined;
+    return { page, database: rest[0], path: rest.slice(1).join("/"), ...(text ? { text } : {}) };
   }
   if (page === "guides" && rest.length) return { page, guide: rest.join("/") };
   return { page };
