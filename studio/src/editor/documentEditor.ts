@@ -100,7 +100,7 @@ export function elementCommands(outline: () => SchemaOutline | undefined) {
 }
 
 /** Character offsets of a problem in `state`. */
-export function problemRange(state: EditorState, p: Problem): { from: number; to: number } {
+export function problemRange(state: EditorState, p: Pick<Problem, "line" | "column" | "length">): { from: number; to: number } {
   const doc = state.doc;
   const line = doc.line(Math.min(Math.max(p.line, 1), doc.lines));
   const from = Math.min(line.from + Math.max(p.column, 1) - 1, line.to);
@@ -129,8 +129,8 @@ export function applyFix(view: EditorView, fix: Fix): boolean {
   return true;
 }
 
-/** Moves the cursor to a problem. */
-export function goToProblem(view: EditorView, p: Problem) {
+/** Moves the cursor to a problem, or to any line and column. */
+export function goToProblem(view: EditorView, p: Pick<Problem, "line" | "column" | "length">) {
   const { from } = problemRange(view.state, p);
   view.dispatch({ selection: { anchor: from }, scrollIntoView: true });
   view.focus();

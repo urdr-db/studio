@@ -3689,6 +3689,84 @@ textarea.input.mono {
   background: var(--kind);
 }
 
+/* ---------- search in the texts ---------- */
+.text-search .search-line {
+  flex: 1 1 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.text-search .search-line .input {
+  flex: 1;
+}
+
+.text-search .search-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.hits-wrap {
+  padding: 12px 20px 20px;
+}
+
+.hits-wrap .found-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 0 8px;
+}
+
+.hits-wrap .found-head .as-query {
+  margin-left: auto;
+}
+
+.hits {
+  list-style: none;
+  margin: 0 -10px 12px;
+  padding: 0;
+}
+
+.hit {
+  display: grid;
+  grid-template-columns: minmax(0, auto) 1fr;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.hit:hover {
+  background: var(--selected);
+}
+
+.hit .cell-name {
+  min-width: 0;
+  font-size: var(--sm);
+}
+
+.hit .meta {
+  color: var(--faint);
+  font-size: var(--sm);
+}
+
+.hit p {
+  grid-column: 1 / -1;
+  margin: 0;
+  max-width: 90ch;
+  line-height: 20px;
+  user-select: text;
+}
+
+.hit mark {
+  background: var(--tint);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
 /* ---------- metrics (on the Logs page) ---------- */
 /* The log's controls and table hide while the metrics show. */
 .panel.listing .actions [hidden],

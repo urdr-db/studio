@@ -473,6 +473,8 @@ export interface OpenRequest {
   /** A document to open in a document tab, or to switch to if open; a
    * stored query file (`binary`) opens in a query tab that can save it. */
   edit?: StoredDocument;
+  /** The element of `edit` to put the cursor on, as fn:path names it. */
+  at?: string;
   /** A new stylesheet tab, over `context` as its source document. */
   stylesheet?: boolean;
   /** A file of the open project to open, or to switch to if open. */
@@ -1249,10 +1251,15 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     }
   };
 
-  const openDocument = (ref: StoredDocument) => {
+  const [went, setWent] = useState(0);
+  /** Where to put the cursor once a document opened for it is read. */
+  const goingTo = useRef<{ id: number; path: string } | undefined>(undefined);
+  const openDocument = (ref: StoredDocument, at?: string) => {
     const there = tabs.find((t) => t.document && sameDocument(t.document, ref));
     if (there) {
+      goingTo.current = at ? { id: there.id, path: at } : undefined;
       switchTo(there.id);
+      setWent((n) => n + 1);
       return;
     }
     leaveActive();
@@ -1268,6 +1275,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     setTabs((all) => [...all, tab]);
     setActiveId(id);
     setEditorState(states.current.get(id)!);
+    goingTo.current = at ? { id, path: at } : undefined;
     void load(id, ref);
   };
 
@@ -1275,7 +1283,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   useEffect(() => {
     if (open && open.n !== opened.current) {
       opened.current = open.n;
-      if (open.edit) openDocument(open.edit);
+      if (open.edit) openDocument(open.edit, open.at);
       else if (open.file) openFile(open.file);
       else if (open.stylesheet) addStylesheet(NEW_STYLESHEET, open.context);
       else if (open.text === undefined) patch(active.id, () => ({ context: open.context }));
@@ -2426,6 +2434,18 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     // Runs once the tab's text is in the editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorState, activeId, active.loading]);
+
+  // The same for a document opened at an element. It counts `went` too: a
+  // document already open and shown changes nothing else here.
+  useEffect(() => {
+    const g = goingTo.current;
+    if (!g || g.id !== activeId || !view.current) return;
+    const loading = tabsRef.current.find((t) => t.id === g.id)?.loading;
+    if (loading === "loading") return;
+    goingTo.current = undefined;
+    const at = loading ? undefined : locateAll(view.current.state.doc.toString(), [g.path])[0];
+    if (at) goToProblem(view.current, at);
+  }, [editorState, activeId, active.loading, went]);
 
   /** Opens the module at `uri` in a tab, or switches to its tab, and
    * selects `from`..`to` in it. */

@@ -17,6 +17,7 @@ import { Guides } from "./screens/Guides";
 import { Home } from "./screens/Home";
 import type { SavedServer } from "./lib/servers";
 import { Logs } from "./screens/Logs";
+import { TextSearch, type SearchPlace } from "./screens/TextSearch";
 import { TAB_LANGUAGES, Workbench, type LanguagePick, type OpenRequest } from "./screens/Workbench";
 import { Select } from "./components/Select";
 import { ProjectsPage } from "./screens/ProjectsPage";
@@ -187,11 +188,16 @@ export function App() {
   // Where Browse and Guides are, for the address.
   const [browseAt, setBrowseAt] = useState<{ database: string; path: string; document?: string }>();
   const [guideAt, setGuideAt] = useState<string>();
+  // The Search page: what it was asked to find, and what it searched last.
+  const [searchFor, setSearchFor] = useState<SearchPlace & { n: number }>();
+  const [searchedAt, setSearchedAt] = useState<SearchPlace>();
+  const [searched, setSearched] = useState(false);
   // The browser loads on its first visit and then keeps its place.
   const [browsed, setBrowsed] = useState(false);
   useEffect(() => {
     if (page === "browse") setBrowsed(true);
     if (page === "guides") setRead(true);
+    if (page === "search") setSearched(true);
   }, [page]);
   const reloadPermissions = () => {
     if (session) void loadPermissions(session.client).then(setPerms);
@@ -273,6 +279,7 @@ export function App() {
     // A new login starts Browse afresh, unless it opens on Browse (an
     // address that named a place there).
     setBrowsed(page === "browse");
+    setSearched(page === "search");
     setPerms(UNKNOWN);
     if (session) void loadPermissions(session.client).then(setPerms);
     // Only a new session resets Browse; `page` is read as it is now.
@@ -294,6 +301,10 @@ export function App() {
     }
     setGoto((g) => ({ database, path, document, n: (g?.n ?? 0) + 1 }));
     setPage("browse");
+  };
+  const searchTexts = (place: SearchPlace) => {
+    setSearchFor((x) => ({ ...place, n: (x?.n ?? 0) + 1 }));
+    setPage("search");
   };
   const openGuide = (file: string) => {
     setGuide((g) => ({ file, n: (g?.n ?? 0) + 1 }));
@@ -357,6 +368,7 @@ export function App() {
       go("Go to Projects", "projects", "project", "files folders own"),
       { label: "New project", words: "files folders", icon: "project", badge: "plus", run: () => showProjects(true) },
       go("Go to Browse", "browse", "db", "databases collections documents"),
+      go("Go to Search", "search", "search", "find words text full-text"),
       go("Go to Settings", "admin", "settings", "account password theme servers preferences"),
       ...managed,
       go("Go to Guides", "guides", "book", "help documentation user guide"),
@@ -405,6 +417,7 @@ export function App() {
   const hash = toHash({
     page,
     ...(page === "browse" && browseAt ? browseAt : {}),
+    ...(page === "search" && searchedAt ? { database: searchedAt.database, path: searchedAt.collection, text: searchedAt.text } : {}),
     ...(page === "guides" && guideAt ? { guide: guideAt } : {}),
   });
   // While Studio gets to the place Back or Forward chose, it passes through
@@ -448,6 +461,7 @@ export function App() {
     restoring.current = window.setTimeout(() => settle(true), 3000);
     setPage(r.page);
     if (r.page === "browse" && r.database) setGoto((g) => ({ database: r.database!, path: r.path ?? "", document: r.document, n: (g?.n ?? 0) + 1 }));
+    if (r.page === "search" && r.database) setSearchFor((x) => ({ database: r.database, collection: r.path, text: r.text, n: (x?.n ?? 0) + 1 }));
     if (r.page === "guides" && r.guide) setGuide((g) => ({ file: r.guide!, n: (g?.n ?? 0) + 1 }));
   };
   const goRef = useRef(go);
@@ -511,7 +525,7 @@ export function App() {
     setOffline(false);
   };
   // Without a server only the pages that work offline show.
-  const shown = !session && (page === "browse" || page === "admin" || page === "logs") ? "projects" : page;
+  const shown = !session && (page === "browse" || page === "search" || page === "admin" || page === "logs") ? "projects" : page;
 
   return (
     <>
@@ -522,7 +536,7 @@ export function App() {
         <span className="side">
           <span className="app">Urðr</span>
         </span>
-        <Search client={session?.client} commands={commands} onBrowse={browse} onGuide={openGuide} />
+        <Search client={session?.client} commands={commands} onBrowse={browse} onGuide={openGuide} onSearchTexts={(text) => searchTexts({ text })} />
         {session ? (
           <span className="side">
             {switchable && (
@@ -569,6 +583,9 @@ export function App() {
             <>
               <button type="button" className="item" aria-label="Browse" title="Browse" aria-current={page === "browse" ? "page" : undefined} onClick={() => setPage("browse")}>
                 <Icon name="db" size={18} />
+              </button>
+              <button type="button" className="item" aria-label="Search" title="Search" aria-current={page === "search" ? "page" : undefined} onClick={() => setPage("search")}>
+                <Icon name="search" size={18} />
               </button>
               <button type="button" className="item" aria-label="Settings" title="Settings" aria-current={page === "admin" ? "page" : undefined} onClick={() => setPage("admin")}>
                 <Icon name="settings" size={18} />
@@ -680,6 +697,25 @@ export function App() {
                 setOpen((o) => ({ file, context: null, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));
                 setPage("query");
               }}
+            />
+          </div>
+        )}
+        {session && searched && (
+          <div className="page" hidden={page !== "search"}>
+            <TextSearch
+              client={session.client}
+              goto={searchFor}
+              onLocation={setSearchedAt}
+              onOpen={(edit, at) => {
+                setOpen((o) => ({ edit, at, context: null, n: (o?.n ?? 0) + 1, to: projectId ?? "" }));
+                setPage("query");
+              }}
+              onReveal={(ref) => {
+                const cut = ref.path.lastIndexOf("/");
+                browse(ref.database, cut < 0 ? "" : ref.path.slice(0, cut), ref.path.slice(cut + 1));
+              }}
+              onQuery={(text) => openQuery(text, null)}
+              onGuide={openGuide}
             />
           </div>
         )}
