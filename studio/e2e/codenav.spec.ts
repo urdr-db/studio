@@ -255,3 +255,26 @@ test("XQuery: F2 renames a variable in its own scope, and a function in every qu
   await page.getByRole("tab", { name: /lib\.xqm/ }).click();
   await expect(box).toContainText("declare function n:count-word($text");
 });
+
+test("XQuery: an unsaved query finds a stored module it imports by its place in the server", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "Query", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Query" });
+  await box.fill('import module namespace n = "urn:n" at "/codenav/names/lib.xqm"; n:often("a b a", "a")');
+  await box.locator("span").getByText("n:often", { exact: true }).hover();
+  await expect(page.locator(".cm-attrHint")).toContainText("How often a word occurs.");
+  await page.mouse.move(0, 0);
+
+  // Other stored queries may use the name, so it is renamed there.
+  await box.locator("span").getByText("n:often", { exact: true }).click();
+  await page.keyboard.press("F2");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("New name").fill("times");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Rename it there.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await box.locator("span").getByText("n:often", { exact: true }).click();
+  await page.keyboard.press("F12");
+  await expect(page.getByRole("tab", { name: /lib\.xqm/ })).toHaveAttribute("aria-selected", "true");
+});

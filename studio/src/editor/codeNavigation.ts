@@ -30,7 +30,15 @@ function keeping(read: (text: string) => Module): (text: string) => Module {
   };
 }
 const KEPT = 100;
-const PARSERS: Record<ModuleLanguage, (text: string) => Module> = { xslt: keeping(xslModule), xquery: keeping(xqueryModule) };
+
+/** A query's module, with the places it imports by their path in the
+ * server (`/database/path` or `urdr:/database/path`) as stored modules,
+ * wherever the query itself is. */
+const queryModule = (text: string): Module => {
+  const module = xqueryModule(text);
+  return { ...module, imports: module.imports.map((at) => at.replace(/^(?:urdr:)?\/(?=[^/])/, "db:/")) };
+};
+const PARSERS: Record<ModuleLanguage, (text: string) => Module> = { xslt: keeping(xslModule), xquery: keeping(queryModule) };
 
 export function parseModule(language: ModuleLanguage): (text: string) => Module {
   return PARSERS[language];
