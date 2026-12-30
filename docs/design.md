@@ -56,7 +56,7 @@ Text keeps a contrast of at least 4.5:1 on its background in both themes.
 
 ## Type
 
-Inter for the interface and JetBrains Mono for code. Both are under the SIL Open Font License and are bundled, not loaded from a CDN. In the title bar the name "Urðr" is set in Inter semibold, phthalo; on the start screen's ink it is a drawing (`Wordmark.tsx`) of the letters of Instrument Serif, with the cross stroke the font leaves out of its ð. Nothing else is set in that font.
+Inter for the interface, JetBrains Mono for code, and Libre Caslon Condensed for the name on the start screen alone. All are under the SIL Open Font License and are bundled, not loaded from a CDN. In the title bar the name "Urðr" is set in Inter semibold, phthalo; on the start screen's ink it is set in Libre Caslon Condensed at a tenth of the window's width (96 to 144 px), a narrow serif with a proper ð (Instrument Serif, chosen first, leaves out its cross stroke).
 
 | Size | px | Use |
 | --- | --- | --- |

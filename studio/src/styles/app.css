@@ -426,10 +426,13 @@ textarea.input.mono {
 
 /* The name and the line under it stand at the foot. */
 .hero .wordmark {
-  display: block;
-  width: clamp(260px, 30vw, 480px);
-  max-width: 100%;
   margin-top: auto;
+  /* The U's serif, not its side bearing, stands on the line's left edge. */
+  margin-left: -0.02em;
+  font-family: var(--font-mark);
+  font-size: clamp(96px, 10vw, 144px);
+  line-height: 0.85;
+  letter-spacing: -0.02em;
 }
 
 .hero .tagline {
@@ -479,7 +482,7 @@ textarea.input.mono {
   }
 
   .hero .wordmark {
-    width: 200px;
+    font-size: 72px;
   }
 
   .hero .tagline {

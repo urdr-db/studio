@@ -9,7 +9,6 @@ import { Icon } from "../components/Icon";
 import { Switch } from "../components/Access";
 import { DESKTOP } from "../lib/app";
 import { Marble } from "../components/Marble";
-import { Wordmark } from "../components/Wordmark";
 import { CheckingWords } from "../components/Checking";
 import { Menu, useContextMenu, type MenuEntry } from "../components/Menu";
 import { ProjectMark, useProjects } from "../components/Projects";
@@ -295,7 +294,7 @@ export function Connect({ onConnected, onOffline, onBack, checking = false, aske
       </div>
       <section className="hero" aria-label="Urðr">
         {checking && <CheckingWords />}
-        <Wordmark />
+        <span className="wordmark">Urðr</span>
         <span className="tagline">Pour in XML. Draw up answers.</span>
       </section>
       <main inert={checking || undefined} aria-hidden={checking || undefined}>
