@@ -231,6 +231,9 @@ interface Tab extends Omit<StoredTab, "text"> {
    * any is, the tab runs again as its text, its Source tab or the project
    * changes. */
   previews?: number[];
+  /** Those of them whose scripts the user allowed to run, over which
+   * source: another source is another preview. Never kept between visits. */
+  scripts?: { source: string; at: number[] };
   /** A stylesheet tab opened to preview an XML tab through its
    * `xml-stylesheet`: it runs once its text is read. */
   pendingRun?: boolean;
@@ -349,6 +352,11 @@ const STYLESHEET = /\.xslt?$/i;
 
 /** Whether a TEI document is an ODD: it specifies a schema. */
 const isOdd = (text: string) => /<(?:[\w.-]+:)?schemaSpec[\s>]/.test(text) && text.includes("http://www.tei-c.org/ns/1.0");
+
+/** What a stylesheet tab reads: its Source tab or document. */
+const sourceKey = (t: Tab) => JSON.stringify([t.sourceTab, t.context?.database, t.context?.path]);
+/** The previews of a tab whose scripts may run. */
+const allowedScripts = (t: Tab) => (t.scripts?.source === sourceKey(t) ? t.scripts.at : []);
 
 type ModuleTab = Pick<StoredTab, "document" | "file" | "title">;
 
@@ -2305,7 +2313,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     }
     const sheet = tabOf();
     if (!sheet) return;
-    patch(sheet.id, () => ({ sourceTab: xml.id, context: null, previews: [0], view: "results", pendingRun: true }));
+    patch(sheet.id, () => ({ sourceTab: xml.id, context: null, previews: [0], scripts: undefined, view: "results", pendingRun: true }));
     switchTo(sheet.id);
   };
 
@@ -2324,7 +2332,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
 
   /** An HTML output with the project's or database's files it names by a
    * relative address, next to the tab's source, else the stylesheet. */
-  const withPreviewFiles = (tab: Tab, html: string): Promise<string> => {
+  const withPreviewFiles = (tab: Tab, html: string, scripts: boolean): Promise<string> => {
     const source = tabsRef.current.find((t) => t.id === tab.sourceTab);
     const base = source && (source.file || source.document) ? moduleUri(source) : tab.context?.path ? storedUri(tab.context.database, tab.context.path) : moduleUri(tab);
     const projectId = tab.file?.project ?? source?.file?.project ?? project?.id;
@@ -2333,7 +2341,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       if (stored) return client ? (await client.retrieve(stored.database, stored.path)).data : undefined;
       if (!uri.startsWith(PROJECT_SCHEME) || projectId === undefined) return undefined;
       return readBytes({ project: projectId, path: decodeURI(uri.slice(PROJECT_SCHEME.length)) });
-    });
+    }, scripts);
   };
 
   /** Texts of stored modules read lately, so that checking as one types
@@ -3115,8 +3123,10 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                 name={active.title}
                 hasSource={!!active.context || active.sourceTab !== undefined || !!active.initialTemplate?.trim()}
                 previews={active.previews ?? []}
-                prepare={(html) => withPreviewFiles(active, html)}
-                onPreview={(i) => patch(active.id, (t) => ({ previews: t.previews?.includes(i) ? t.previews.filter((x) => x !== i) : [...(t.previews ?? []), i] }))}
+                prepare={(html, scripts) => withPreviewFiles(active, html, scripts)}
+                scripts={allowedScripts(active)}
+                onScripts={(i, on) => patch(active.id, (t) => ({ scripts: { source: sourceKey(t), at: [...allowedScripts(t).filter((x) => x !== i), ...(on ? [i] : [])] } }))}
+                onPreview={(i) => patch(active.id, (t) => ({ scripts: { source: sourceKey(t), at: allowedScripts(t).filter((x) => x !== i) }, previews: t.previews?.includes(i) ? t.previews.filter((x) => x !== i) : [...(t.previews ?? []), i] }))}
               />
             )}
             {active.view === "results" &&
@@ -3943,6 +3953,8 @@ function Outputs({
   previews,
   onPreview,
   prepare,
+  scripts,
+  onScripts,
 }: {
   outputs: Output[];
   status: Status;
@@ -3952,7 +3964,10 @@ function Outputs({
   previews: number[];
   onPreview(i: number): void;
   /** Puts the files a page names into it. */
-  prepare(html: string): Promise<string>;
+  prepare(html: string, scripts: boolean): Promise<string>;
+  /** The previews whose scripts the user allowed. */
+  scripts: number[];
+  onScripts(i: number, on: boolean): void;
 }) {
   if (!outputs.length) {
     return (
@@ -4009,7 +4024,7 @@ function Outputs({
               </span>
             </div>
             {preview ? (
-              <HtmlPreview title={`Preview of ${label}`} output={o.text} prepare={prepare} />
+              <HtmlPreview title={`Preview of ${label}`} output={o.text} prepare={prepare} scripts={scripts.includes(i)} onScripts={(on) => onScripts(i, on)} />
             ) : (
               <pre>{highlighted(o.text, outputKind(o))}</pre>
             )}

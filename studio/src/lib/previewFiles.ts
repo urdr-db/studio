@@ -42,8 +42,8 @@ async function dataUrl(bytes: Uint8Array, type: string): Promise<string> {
 
 /** `html` with the files it names by a relative address, read by `read`
  * next to `base`, in the page itself. One that can't be read stays as
- * written, and shows as missing. */
-export async function withFiles(html: string, base: string, read: BytesReader): Promise<string> {
+ * written, and shows as missing. Script files only with `scripts`. */
+export async function withFiles(html: string, base: string, read: BytesReader, scripts = false): Promise<string> {
   const page = new DOMParser().parseFromString(html, "text/html");
   let left = MAX_BYTES;
   let changed = false;
@@ -100,6 +100,16 @@ export async function withFiles(html: string, base: string, read: BytesReader): 
       e.setAttribute(name, data);
       // Its other sizes would be asked for instead, and not be found.
       e.removeAttribute("srcset");
+      changed = true;
+    }
+  }
+  if (scripts) {
+    for (const s of page.querySelectorAll("script[src]")) {
+      const uri = relative(s.getAttribute("src")!, base);
+      const b = uri && (await bytes(uri));
+      if (!b) continue;
+      s.removeAttribute("src");
+      s.textContent = new TextDecoder().decode(b).replace(/<\/script/gi, "<\\/script");
       changed = true;
     }
   }

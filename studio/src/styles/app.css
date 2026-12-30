@@ -4323,6 +4323,20 @@ textarea.input.mono {
   background: #fff;
 }
 
+/* Whether the page's scripts run, over it. */
+.preview-scripts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: var(--sm);
+}
+.preview-scripts .btn {
+  flex: none;
+}
+
 /* ---------- schema checks from Browse ---------- */
 .dialog.wide {
   width: min(720px, calc(100vw - 32px));
