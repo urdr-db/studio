@@ -449,8 +449,10 @@ textarea.input.mono {
   width: 516px;
   min-width: 0;
   display: flex;
-  align-items: safe center;
-  padding: 32px 56px 32px 0;
+  /* The panel stands on the line the tagline's letters stand on: the
+     words' own padding, and what is under their baseline. */
+  align-items: flex-end;
+  padding: 32px 56px 60px 0;
   /* Beside the panel too, presses stir the ink. */
   pointer-events: none;
   transition:
