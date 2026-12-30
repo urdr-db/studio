@@ -830,8 +830,8 @@ textarea.input.mono {
   text-align: center;
 }
 
-/* A folded part of the start screen: the login while no saved server
-   answers, or the projects while the servers are listed. */
+/* A folded part of the start screen: the login until it is opened, or the
+   projects while the servers are listed. */
 .connect .fold {
   display: flex;
   align-items: center;
@@ -1153,22 +1153,6 @@ textarea.input.mono {
   padding: 4px 0 8px;
 }
 
-.rail .mark {
-  width: 30px;
-  height: 30px;
-  margin-bottom: 10px;
-  border-radius: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-mark);
-  font-size: var(--xl);
-  padding: 0;
-}
-
 .rail .item {
   width: 36px;
   height: 36px;
@@ -1243,6 +1227,11 @@ textarea.input.mono {
 .statusline .first {
   margin-left: 23px;
   color: var(--text);
+}
+
+/* Without a server there is no dot before it. */
+.statusline .first:first-child {
+  margin-left: 67px;
 }
 
 /* The server's address, which the title bar showed before; its saved
@@ -2791,11 +2780,6 @@ textarea.input.mono {
 
 .field-group .btn {
   align-self: flex-start;
-}
-
-.rail .mark:hover,
-.rail .mark[aria-current="page"] {
-  background: var(--hover);
 }
 
 /* ---------- home ---------- */

@@ -1,8 +1,9 @@
 // The start screen (decision `studio-start`): the art on the left half,
 // always, and the work on the right half. Served by a server, the right
 // half is the login. In the offline and desktop apps it also lists the
-// projects, which open without a login, and folds the login away while no
-// saved server answers.
+// projects, which open without a login, and keeps the login folded away
+// until it is opened. Asked for from inside the app, it is the login alone,
+// with a way back.
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Icon } from "../components/Icon";
 import { Switch } from "../components/Access";
@@ -44,13 +45,12 @@ export interface ConnectProps {
   /** The offline app only (ST-13 part 4, ST-D22): opens Studio without a
    * login. The start screen then lists the projects beside the login. */
   onOffline?(to?: OfflineStart): void;
-  /** A saved server to pick instead of the most recent one, as Home's
-   * "Your servers" asks. */
-  server?: SavedServer;
+  /** The offline app only: back to the editor the login was opened from. */
+  onBack?(): void;
   /** Studio is still checking a kept login: the words say so and the form
    * waits off to the side, sliding in when the check ends. */
   checking?: boolean;
-  /** The user asked to log in, so the login never folds away. */
+  /** The address names a place on a server, so the login is open. */
   asked?: boolean;
 }
 
@@ -59,9 +59,9 @@ const keyOf = (s: Pick<SavedServer, "user" | "address" | "ssh">) => `${s.user}@$
 /** Where a saved server is, for tooltips and lists. */
 const whereOf = (s: SavedServer) => `${s.user} · ${s.address}${s.ssh ? ` through SSH ${s.ssh}` : ""}`;
 
-export function Connect({ onConnected, onOffline, server, checking = false, asked = false }: ConnectProps) {
+export function Connect({ onConnected, onOffline, onBack, checking = false, asked = false }: ConnectProps) {
   const [servers, setServers] = useState<SavedServer[]>(loadServers);
-  const first = server ?? servers[0];
+  const first = servers[0];
   const [address, setAddress] = useState(first?.address ?? defaultAddress());
   const [user, setUser] = useState(first?.user ?? "admin");
   const [name, setName] = useState(first?.name ?? "");
@@ -74,10 +74,20 @@ export function Connect({ onConnected, onOffline, server, checking = false, aske
   const [notice, setNotice] = useState<Notice>();
   const menu = useContextMenu();
 
-  // The offline app asks each saved server whether it answers.
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === "hidden");
+  const hide = (h: boolean) => {
+    setHidden(h);
+    if (h) localStorage.setItem(HIDE_KEY, "hidden");
+    else localStorage.removeItem(HIDE_KEY);
+  };
+  // The projects hidden: the saved servers are listed in detail instead of
+  // as tabs.
+  const listed = !!onOffline && hidden;
+
+  // The list says of each saved server whether it answers.
   const [answers, setAnswers] = useState(new Map<string, boolean>());
   useEffect(() => {
-    if (!onOffline) return;
+    if (!listed) return;
     let live = true;
     for (const s of servers) {
       // A server behind SSH is not asked: each question would be an SSH
@@ -92,23 +102,13 @@ export function Connect({ onConnected, onOffline, server, checking = false, aske
     };
     // Each server is asked once; `answers` only says which were.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [servers, onOffline]);
-  const answering = servers.some((s) => (DESKTOP && s.ssh) || answers.get(keyOf(s)));
+  }, [servers, listed]);
 
   const { projects } = useProjects();
-  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === "hidden");
-  const hide = (h: boolean) => {
-    setHidden(h);
-    if (h) localStorage.setItem(HIDE_KEY, "hidden");
-    else localStorage.removeItem(HIDE_KEY);
-  };
   const [opened, setOpened] = useState(false);
-  // No saved server answers and there are projects: the projects take the
-  // half, and the login waits behind a toggle.
-  // The projects hidden: the saved servers are listed in detail instead of
-  // as tabs.
-  const listed = !!onOffline && hidden;
-  const folded = !!onOffline && !asked && !hidden && !opened && !answering && !!projects?.length;
+  // An editor first: the projects take the half, and the login waits behind
+  // a toggle.
+  const folded = !!onOffline && !asked && !hidden && !opened;
 
   const pick = (s: SavedServer) => {
     setAddress(s.address);
@@ -185,6 +185,11 @@ export function Connect({ onConnected, onOffline, server, checking = false, aske
     <form onSubmit={submit} aria-label="Connect to a server">
       <div className="start-head">
         <h2>Connect to a server</h2>
+        {onBack && (
+          <button type="button" className="btn link" onClick={onBack}>
+            Back to the editor
+          </button>
+        )}
         {listed && (
           <button type="button" className="btn link" onClick={fresh}>
             New server
@@ -324,7 +329,7 @@ export function Connect({ onConnected, onOffline, server, checking = false, aske
             <button type="button" className="fold bottom" aria-expanded={false} onClick={() => setOpened(true)}>
               <Icon name="chev" size={16} />
               <span className="what">Connect to a server</span>
-              <span className="faint">{servers.length ? `No saved server answered · ${servers.length} saved` : "No saved servers"}</span>
+              <span className="faint">{servers.length ? count(servers.length, "saved server") : "To work with its databases"}</span>
             </button>
           ) : (
             <>
@@ -582,7 +587,7 @@ function OfflineProjects({
       )}
       {projects && (
         <div className="empty-projects">
-          {recent.length === 0 && <span className="faint">Projects open without a server. Running a query waits until you log in.</span>}
+          {recent.length === 0 && <span className="faint">Make a project, or open a folder of your files, to start.</span>}
           <button type="button" className="btn form" onClick={() => onOpen()}>
             Start without a server
           </button>

@@ -1,8 +1,8 @@
 // Home: where Studio opens and where its logo leads (decision
 // `studio-home`). One page that grows with what Studio has: it always
 // offers the last query, the open project, recent queries and the guides,
-// which the browser keeps; with no server it lists the projects and the
-// saved servers; logged in, it adds a Server band and the databases, and
+// which the browser keeps; with no server it is an editor's welcome page,
+// with the projects and nothing about databases; logged in, it adds a Server band and the databases, and
 // for an administrator the server's numbers, sizes, backups and log.
 // Everything comes from requests Studio already makes; the server's
 // numbers are read when Home opens and with Refresh, never polled. A disk
@@ -21,10 +21,10 @@ import { ProjectMark } from "../components/Projects";
 import { PAGES } from "../guides/content";
 import type { Mode } from "../lib/mode";
 import type { Permissions } from "../lib/perms";
-import { countFiles, type Project } from "../lib/projects";
+import { foldersSupported, pickFolder } from "../lib/folderStore";
+import { countFiles, openFolderProject, type Project } from "../lib/projects";
 import { onRequests, requests } from "../lib/requests";
 import { requestAction } from "../lib/serverlog";
-import { loadServers, type SavedServer } from "../lib/servers";
 import { ago, clearHistory, historyRuns, loadHistory, onHistory } from "../lib/storage";
 import { bytes, duration, uptime } from "./Metrics";
 import { databaseName, healthWarnings, type HealthWarning } from "../lib/health";
@@ -55,8 +55,6 @@ export interface HomeProps {
   onOpenProject(id: string): void;
   /** The Projects page, with its New project dialog if `create`. */
   onProjects(create?: boolean): void;
-  /** The login screen, with a saved server picked if one is given. */
-  onLogIn(server?: SavedServer): void;
   /** Edit or Manage; Manage when not given. */
   mode?: Mode;
 }
@@ -68,8 +66,6 @@ const ACTIVITY = 4;
 /** Projects shown: two rows of six with the New tile (the page's CSS
  * shows fewer on a narrower page). */
 const PROJECTS = 11;
-/** Saved servers shown without a server. */
-const SERVERS = 3;
 
 /** Guide pages Home suggests, where they exist. */
 const SUGGESTED = ["getting-started.md", "first-database.md", "studio.md", "full-text.md"];
@@ -145,7 +141,7 @@ function Warning({ warning: w }: { warning: HealthWarning }) {
   );
 }
 
-export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQuery, onGuide, onLogs, onMetrics, onOpenProject, onProjects, onLogIn, mode = "manage" }: HomeProps) {
+export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQuery, onGuide, onLogs, onMetrics, onOpenProject, onProjects, mode = "manage" }: HomeProps) {
   const client = server?.client;
   const admin = !!server && server.perms.known && server.perms.isAdmin();
   const manage = mode === "manage";
@@ -220,7 +216,8 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
 
   const version = client?.welcome?.serverVersion;
   const example = databases?.[0] ? `collection("${databases[0]}")//*` : `collection("library/books")//book`;
-  const last = history[0];
+  // Queries belong to a server: without one, only the projects show.
+  const last = server ? history[0] : undefined;
   const lastRun = last ? runs[last] : undefined;
   const roles = server?.perms.roles ?? [];
 
@@ -259,10 +256,18 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
         }));
 
   const recentProjects = [...(projects ?? [])].sort((a, b) => b.updated - a.updated).slice(0, PROJECTS);
-  const servers = loadServers()
-    .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
-    .slice(0, SERVERS);
   const guides = (server ? SUGGESTED : SUGGESTED_OFFLINE).filter((f) => PAGES.has(f)).slice(0, 3);
+
+  const [folderError, setFolderError] = useState<string>();
+  const openFolder = async () => {
+    setFolderError(undefined);
+    try {
+      onOpenProject((await openFolderProject(await pickFolder())).id);
+    } catch (e) {
+      // Closing the picker is no error.
+      if (!(e instanceof DOMException && e.name === "AbortError")) setFolderError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const projectTiles = (
       <section className="home-tiles-section" aria-label="Projects">
@@ -327,26 +332,42 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
                   )}
                 </>
               ) : (
-                "Working without a server. Projects and queries are kept in this browser; running a query waits until you log in."
+                "Write XML, XQuery and XSLT in projects of your own."
               )}
             </span>
           </div>
           <span className="actions">
-            <button type="button" className="btn primary" onClick={onNewQuery}>
-              <Icon name="query" badge="plus" size={14} />
-              New query
-            </button>
             {server ? (
-              <button type="button" className="btn" onClick={() => onBrowse()}>
-                Browse data
-              </button>
+              <>
+                <button type="button" className="btn primary" onClick={onNewQuery}>
+                  <Icon name="query" badge="plus" size={14} />
+                  New query
+                </button>
+                <button type="button" className="btn" onClick={() => onBrowse()}>
+                  Browse data
+                </button>
+              </>
             ) : (
-              <button type="button" className="btn" onClick={() => onLogIn()}>
-                Log in
-              </button>
+              <>
+                <button type="button" className="btn primary" onClick={() => onProjects(true)}>
+                  <Icon name="project" badge="plus" size={14} />
+                  New project
+                </button>
+                {foldersSupported() && (
+                  <button type="button" className="btn" onClick={() => void openFolder()}>
+                    Open folder…
+                  </button>
+                )}
+              </>
             )}
           </span>
         </div>
+
+        {folderError && (
+          <div className="notice error" role="alert">
+            {folderError}
+          </div>
+        )}
 
         {warnings.length > 0 && (
           <section className="notice error health" role="alert" aria-label="Server health">
@@ -517,6 +538,7 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
         {(!server || manage) && projectTiles}
 
         <div className="home-grid">
+          {server && (
           <section className="card" aria-label="Recent queries">
             <div className="card-head">
               <span className="label">Recent queries</span>
@@ -543,9 +565,9 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
               );
             })}
           </section>
+          )}
           <div className="home-col">
-            {server ? (
-              manage && (
+            {server && manage && (
               <section className="card" aria-label="Activity">
                 <div className="card-head">
                   <span className="label">{admin && serverLog ? "Server activity" : "Activity"}</span>
@@ -568,35 +590,6 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
                   </div>
                 ))}
               </section>
-              )
-            ) : (
-              <section className="card" aria-label="Your servers">
-                <div className="card-head">
-                  <span className="label">Your servers</span>
-                  <button type="button" className="btn ghost link" onClick={() => onLogIn()}>
-                    Add a server
-                  </button>
-                </div>
-                <span className="sub">Log in to browse databases and see how the server is doing. Studio never saves a password.</span>
-                {servers.length === 0 && <div className="empty">Servers you log in to appear here.</div>}
-                {servers.map((s) => (
-                  <div key={`${s.address} ${s.user}`} className="home-row">
-                    <span className="server-badge" style={{ background: s.color }} aria-hidden="true">
-                      <Icon name="server" size={15} />
-                    </span>
-                    <span className="lines">
-                      <span className="name">{s.name}</span>
-                      <span className="meta">
-                        <span className="mono">{s.address}</span> · {s.user}
-                        {s.lastUsed ? ` · ${ago(s.lastUsed)}` : ""}
-                      </span>
-                    </span>
-                    <button type="button" className="btn small" aria-label={`Log in to ${s.name}`} onClick={() => onLogIn(s)}>
-                      Log in
-                    </button>
-                  </div>
-                ))}
-              </section>
             )}
             <section className="card" aria-label="Learn">
               <div className="card-head">
@@ -605,10 +598,14 @@ export function Home({ server, projects, openProject, onQuery, onBrowse, onNewQu
                   All guides
                 </button>
               </div>
-              <span>{server ? "Query a whole collection, sub-collections included:" : "Write and save queries now; they run once you log in:"}</span>
-              <button type="button" className="code-chip mono" title="Open in a new query" onClick={() => onQuery(`${example}\n`)}>
-                {example}
-              </button>
+              {server && (
+                <>
+                  <span>Query a whole collection, sub-collections included:</span>
+                  <button type="button" className="code-chip mono" title="Open in a new query" onClick={() => onQuery(`${example}\n`)}>
+                    {example}
+                  </button>
+                </>
+              )}
               {guides.map((f) => (
                 <button key={f} type="button" className="home-row guide" onClick={() => onGuide(f)}>
                   <span className="name">{PAGES.get(f)!.title}</span>

@@ -362,7 +362,7 @@ export function useProjectTree({ project, active, onOpen, onMoved, onDeleted, on
       overlays: null,
       files: (
         <div className="empty project-empty">
-          <span>No project is open. A project keeps your own XQuery, XPath and XML files in this browser, apart from the database.</span>
+          <span>No project is open. A project keeps your own XQuery, XPath and XML files in this browser or in a folder on disk{client ? ", apart from the database" : ""}.</span>
           <span className="buttons">
             <button type="button" className="btn primary" onClick={() => onManage(true)}>
               <Icon name="project" badge="plus" size={14} />
@@ -383,8 +383,9 @@ export function useProjectTree({ project, active, onOpen, onMoved, onDeleted, on
     const link = links.get(path);
     return [
       { label: "Open", onSelect: () => onOpen(ref) },
-      { label: link ? "Update the database copy" : "Copy to database…", hint: link ? `${link.database}/${link.path}` : undefined, onSelect: () => onSaveToDatabase(ref) },
-      link && { label: "Unlink from the database", onSelect: () => void setLink(ref, undefined) },
+      // Databases only while connected to a server.
+      !!client && { label: link ? "Update the database copy" : "Copy to database…", hint: link ? `${link.database}/${link.path}` : undefined, onSelect: () => onSaveToDatabase(ref) },
+      !!client && !!link && { label: "Unlink from the database", onSelect: () => void setLink(ref, undefined) },
     ];
   };
 
@@ -444,12 +445,12 @@ export function useProjectTree({ project, active, onOpen, onMoved, onDeleted, on
           </span>
           <Icon name={n.folder ? "folder" : iconFor(fileKind(n.path))} size={15} />
           <span className="name">{n.name}</span>
-          {n.folder && targetOf(n.path) && (
+          {client && n.folder && targetOf(n.path) && (
             <span className="link-mark" title={`Published to ${targetPlace(targetOf(n.path)!)}`} aria-label="Published to a collection">
               <Icon name="upload" size={13} />
             </span>
           )}
-          {!n.folder && links.get(n.path) && (
+          {client && !n.folder && links.get(n.path) && (
             <span className="link-mark" title={`Linked to ${links.get(n.path)!.database} / ${links.get(n.path)!.path}`} aria-label="Linked to the database">
               <Icon name="db" badge="link" size={13} />
             </span>
@@ -696,7 +697,7 @@ export function useProjectTree({ project, active, onOpen, onMoved, onDeleted, on
             onDeleted(project.id, modal.path);
           }}
         >
-          {modal.folder ? "The folder and everything in it are" : "The file is"} deleted from {where}. Nothing in any database changes.
+          {modal.folder ? "The folder and everything in it are" : "The file is"} deleted from {where}.{client && " Nothing in any database changes."}
         </ConfirmDialog>
       )}
       </>

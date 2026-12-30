@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from "react-dom";
 import type { DocumentRef } from "@urdr/client";
 import { Icon } from "./components/Icon";
-import { Mark } from "./components/Mark";
 import { useContextMenu } from "./components/Menu";
 import { Search, SEARCH_KEY, type Command } from "./components/Search";
 import { textActions } from "./lib/editmenu";
@@ -16,7 +15,6 @@ import { Browse } from "./screens/Browse";
 import { Connect } from "./screens/Connect";
 import { Guides } from "./screens/Guides";
 import { Home } from "./screens/Home";
-import type { SavedServer } from "./lib/servers";
 import { Logs } from "./screens/Logs";
 import { Contents, type ContentsPlace } from "./screens/Contents";
 import { TextSearch, type SearchPlace } from "./screens/TextSearch";
@@ -42,6 +40,9 @@ const keymapCommands: Command[] = PRESETS.map((p) => ({
 /** The place the address named when Studio opened, shown after the
  * first login. */
 let start = fromHash(window.location.hash);
+
+/** The pages that show without a server; the others are about databases. */
+const WITHOUT_SERVER: ReadonlySet<Route["page"]> = new Set(["home", "query", "projects", "guides"] as const);
 
 /**
  * The cursor's line and column for the status line. It changes on every
@@ -134,12 +135,10 @@ export function App() {
     const timer = setInterval(() => void renewToken(session), RENEW_EVERY_MS);
     return () => clearInterval(timer);
   }, [session]);
-  // The offline app (ST-13 part 4, ST-D22): Studio opened without a
-  // login, and the login screen shown over it.
+  // The offline app (ST-13 part 4, ST-D22): Studio opened from the start
+  // screen without a login, and the login shown over it when asked for.
   const [offline, setOffline] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
-  // The saved server Home's "Your servers" asked to log in to.
-  const [loginServer, setLoginServer] = useState<SavedServer>();
   const [connected, setConnected] = useState(true);
   const [status, setStatus] = useState("Ready");
   const [language, setLanguage] = useState<{ label: string; pick?: LanguagePick }>({ label: "XQuery 3.1" });
@@ -177,7 +176,10 @@ export function App() {
   // when the list is read again, not when a project opens: a new project
   // opens before the list that has it arrives.
   useEffect(() => {
-    if (projects && projectId && !projects.some((p) => p.id === projectId)) projectDeleted(projectId);
+    if (projects && projectId && !projects.some((p) => p.id === projectId)) {
+      projectDeleted(projectId);
+      if (!session) setPage((p) => (p === "query" ? "home" : p));
+    }
     // projectDeleted only sets state; projectId is read as it is now.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects]);
@@ -365,7 +367,7 @@ export function App() {
         { label: "New query", words: "tab xquery", icon: "query", badge: "plus", run: () => openQuery("", null) },
         { label: "New stylesheet", words: "xslt transform tab", icon: "transform", badge: "plus", run: () => newStylesheet() },
         go("Go to Home", "home", "home"),
-        go("Go to Query", "query", "query", "workbench editor"),
+        go("Go to the editor", "query", "query", "workbench query files"),
         go("Go to Projects", "projects", "project", "files folders own"),
         { label: "New project", words: "files folders", icon: "project", badge: "plus", run: () => showProjects(true) },
         go("Go to Guides", "guides", "book", "help documentation user guide"),
@@ -373,7 +375,7 @@ export function App() {
         { label: "Theme: light", words: "appearance", icon: "sun", run: () => setTheme("light") },
         { label: "Theme: dark", words: "appearance", icon: "moon", run: () => setTheme("dark") },
         ...keymapCommands,
-        { label: "Log in", words: "connect server sign in", icon: "server", run: () => setLoggingIn(true) },
+        { label: "Connect to a server", words: "log in urdr database sign in", icon: "server", run: () => setLoggingIn(true) },
       ];
     }
     // Pages only Manage shows: found from Edit too, marked, and opening
@@ -512,11 +514,9 @@ export function App() {
 
   const login = (
     <Connect
-      server={loginServer}
       checking={resuming || holdCheck}
-      asked={offline || !!loginServer}
+      asked={!!start && !WITHOUT_SERVER.has(start.page)}
       onConnected={(s) => {
-        setLoginServer(undefined);
         setSession(s);
         setLoggingIn(false);
         // Logging in from the offline app keeps the page that was open; a
@@ -527,11 +527,12 @@ export function App() {
         setConnected(true);
         setStatus("Ready");
       }}
+      onBack={offline ? () => setLoggingIn(false) : undefined}
       onOffline={
-        OFFLINE_APP
+        OFFLINE_APP && !offline
           ? (to) => {
               setOffline(true);
-              setLoggingIn(false);
+              start = undefined;
               if (typeof to === "object") openProject(to.project);
               else if (to === "projects" || to === "new-project") showProjects(to === "new-project");
               else if (to === "query") openQuery("", null);
@@ -559,7 +560,7 @@ export function App() {
     setOffline(false);
   };
   // Without a server only the pages that work offline show.
-  const shown = !session && (page === "browse" || page === "search" || page === "contents" || page === "admin" || page === "logs") ? "projects" : page;
+  const shown = !session && !WITHOUT_SERVER.has(page) ? (projectId ? "query" : "home") : page;
 
   return (
     <>
@@ -597,18 +598,18 @@ export function App() {
         ) : (
           <span className="side">
             <button type="button" className="btn" onClick={() => setLoggingIn(true)}>
-              Log in
+              Connect to a server
             </button>
           </span>
         )}
       </header>
       <div className="body">
         <nav className="rail" aria-label="Main">
-          <button type="button" className="mark" aria-label="Home" title="Home" aria-current={shown === "home" ? "page" : undefined} onClick={() => setPage("home")}>
-            <Mark size={20} />
+          <button type="button" className="item" aria-label="Home" title="Home" aria-current={shown === "home" ? "page" : undefined} onClick={() => setPage("home")}>
+            <Icon name="home" size={18} />
           </button>
-          <button type="button" className="item" aria-label="Query" title="Query" aria-current={shown === "query" ? "page" : undefined} onClick={() => setPage("query")}>
-            <Icon name="query" size={18} />
+          <button type="button" className="item" aria-label={session ? "Query" : "Editor"} title={session ? "Query" : "Editor"} aria-current={shown === "query" ? "page" : undefined} onClick={() => setPage("query")}>
+            <Icon name={session ? "query" : "edit"} size={18} />
           </button>
           <button type="button" className="item" aria-label="Projects" title="Projects" aria-current={shown === "projects" ? "page" : undefined} onClick={() => setPage("projects")}>
             <Icon name="project" size={18} />
@@ -645,10 +646,6 @@ export function App() {
               mode={mode}
               onOpenProject={openProject}
               onProjects={showProjects}
-              onLogIn={(server) => {
-                setLoginServer(server);
-                setLoggingIn(true);
-              }}
               onQuery={(text) => openQuery(text, null)}
               onNewQuery={() => openQuery("", null)}
               onLogs={() => setPage("logs")}
@@ -797,13 +794,8 @@ export function App() {
               <span className="address">{session.address}</span> · {session.user}
             </span>
           </>
-        ) : (
-          <>
-            <span className="dot off" aria-hidden="true" />
-            <span className="first">Not logged in</span>
-          </>
-        )}
-        <span role="status">{status}</span>
+        ) : null}
+        <span role="status" className={session ? undefined : "first"}>{status}</span>
         {shown === "query" && (
           <>
             <CaretPath onCopied={(p) => setStatus(`Copied ${p}`)} />

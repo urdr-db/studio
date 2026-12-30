@@ -84,7 +84,7 @@ running app over a loopback connection with a token only that `ssh`
 knows. The app answers host-key questions with the dialog's answer and
 refuses every request for a passphrase or password.
 
-The start screen does not check whether servers behind SSH answer, since
+The list of servers on the start screen does not ask servers behind SSH, since
 each check would be an SSH login; they are listed as "through SSH".
 
 ## Folders
