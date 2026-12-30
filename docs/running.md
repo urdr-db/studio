@@ -48,7 +48,7 @@ From a checkout, `npm run build` in `studio` makes the same folder in `studio/di
 
 ## The offline app
 
-The offline app is Studio without a server: it opens as an editor, in your last project, with nothing about databases until you connect to a server (see "The offline app" in the user guide). Each release attaches it as `urdr-studio-app-VERSION.zip`; from a checkout, `npm run build` in `studio` writes it to `studio/dist-app`.
+The offline app is Studio without a server: it opens on your projects and works as an editor, with nothing about databases until you connect to a server (see "The offline app" in the user guide). Each release attaches it as `urdr-studio-app-VERSION.zip`; from a checkout, `npm run build` in `studio` writes it to `studio/dist-app`.
 
 It is a set of static files, so any web server can publish it. Two things matter:
 

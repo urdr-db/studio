@@ -77,6 +77,6 @@ npm run e2e
 - `src/guides`: the user guide read at build time, a Markdown renderer, and the examples Studio can open.
 - `src/editor`: the CodeMirror setup, and highlighting shared by the editor and the results.
 - `src/lib`: themes, saved servers, the session, permissions, and what is kept in the browser; `desktop.ts` is what the desktop app (`desktop`) does in place of the browser.
-- `src/components`: icons, dialogs, menus, drop-downs, splitters, the mark and the login illustration.
+- `src/components`: icons, dialogs, menus, drop-downs, splitters and the login illustration.
 - `src/styles`: design tokens (`tokens.css`) and the interface (`app.css`).
 - `e2e`: Playwright tests.
