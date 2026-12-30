@@ -10,6 +10,7 @@
 // folder that holds any, rather than lose them. A file changed on disk
 // since Studio read it is not overwritten without asking.
 import { MANIFEST, OLD_MANIFEST, type Bookmark, type FileLink, type PublishTarget, type XsltSettings } from "./projects";
+import type { RegisterSettings } from "./registers";
 import { DESKTOP } from "./app";
 import { pickNativeFolder } from "./desktop";
 
@@ -305,6 +306,7 @@ export interface FolderManifest {
   /** Where its folders are published (MOD-03). */
   publish?: PublishTarget[];
   xslt?: XsltSettings;
+  registers?: RegisterSettings;
 }
 
 export async function readManifest(handle: FileSystemDirectoryHandle): Promise<FolderManifest | undefined> {

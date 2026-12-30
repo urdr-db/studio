@@ -23,7 +23,8 @@ import { completion } from "./complete";
 import { commonActions, editingKeys } from "./keys";
 import { presetKeys } from "./keymaps";
 import type { Found } from "../lib/found";
-import { deleteElementTags, elementActions, findPointers, goToId, goToMatchingTag, joinElements, selectElement, renameElement, splitElement, surroundWithLastTag, surroundWithTags } from "./elementActions";
+import { deleteElementTags, elementActions, findPointers, goToId, goToMatchingTag, joinElements, selectElement, renameElement, splitElement, surroundWithLastTag, surroundWithTags, say } from "./elementActions";
+import { tagFromRegister, type RegisterSource } from "./registerPicker";
 import { documentCompletions } from "./xmlComplete";
 import { xpathCompletions, type StylesheetTab } from "./xslNames";
 import { argumentHints } from "./xslHints";
@@ -58,6 +59,9 @@ export interface DocumentHandlers {
   /** A stylesheet tab's address, modules and own schemas, for the
    * suggestions in its XPath; undefined for other documents. */
   stylesheet?(tab: number): ReturnType<StylesheetTab>;
+  /** The registers a document's names point into; undefined for a
+   * stylesheet. */
+  register?(tab: number): RegisterSource | undefined;
   /** Shows the tab's problems, when a key asks to check the text now. */
   onShowProblems?(): void;
   /** Shows what was found, such as the pointers to an id, in the bottom
@@ -85,10 +89,11 @@ const PATH_DELAY = 150;
 
 /** The element actions of a document or stylesheet tab (issue #666),
  * by the name the keymap presets and menus use. */
-export function elementCommands(outline: () => SchemaOutline | undefined) {
+export function elementCommands(outline: () => SchemaOutline | undefined, register: () => RegisterSource | undefined = () => undefined) {
   return {
     surroundWithTags: surroundWithTags(outline),
     surroundWithLastTag: surroundWithLastTag(outline),
+    tagFromRegister: tagFromRegister(register, say),
     deleteElementTags,
     splitElement,
     selectElement,
@@ -208,7 +213,10 @@ export function documentExtensions(handlers: { current: DocumentHandlers }, tab:
     ...elementActions(),
     presetKeys({
       ...commonActions,
-      ...elementCommands(() => handlers.current.outline?.(tab)),
+      ...elementCommands(
+        () => handlers.current.outline?.(tab),
+        () => handlers.current.register?.(tab),
+      ),
       renameElement: (view) => handlers.current.rename?.(view) || renameElement(view),
       goToDefinition: (view) => handlers.current.navigate?.(tab, view, "definition") || goToId(view),
       format: () => (handlers.current.onFormat(), true),

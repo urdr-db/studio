@@ -23,8 +23,8 @@ import {
   type Project,
   type ProjectContent,
   type ProjectIcon,
-  type PublishTarget,
-} from "./projects";
+  type PublishTarget, projectRegisters } from "./projects";
+import { cleanRegisters, keptRegisters, type RegisterSettings } from "./registers";
 import { readZip, writeZip, type ZipEntry } from "./zip";
 
 /** What `.urdr-studio.json` holds. */
@@ -39,6 +39,7 @@ interface Manifest {
   /** Where its folders are published, if anywhere. */
   publish?: PublishTarget[];
   xslt?: XsltSettings;
+  registers?: RegisterSettings;
 }
 
 /** A file name for a project's archive: its name, without characters
@@ -54,7 +55,7 @@ export async function exportProject(project: Project): Promise<Blob> {
   const utf8 = new TextEncoder();
   const links: Record<string, FileLink> = {};
   for (const f of files) if (f.link) links[f.path] = f.link;
-  const manifest: Manifest = { urdrProject: 1, name: project.name, icon: project.icon, color: project.color, bookmarks: project.bookmarks, links, ...(targets.length ? { publish: targets } : {}), ...keptXslt(xslt) };
+  const manifest: Manifest = { urdrProject: 1, name: project.name, icon: project.icon, color: project.color, bookmarks: project.bookmarks, links, ...(targets.length ? { publish: targets } : {}), ...keptXslt(xslt), ...keptRegisters(await projectRegisters(project.id)) };
   const held = new Set(files.map((f) => parentOf(f.path)));
   // A folder that holds a file comes with it; empty ones are kept as such.
   const empty = folders.filter((d) => ![...held].some((h) => h === d || h.startsWith(`${d}/`)));
@@ -163,7 +164,7 @@ export async function readProjectZip(bytes: Uint8Array, fileName: string): Promi
   const name = (typeof manifest.name === "string" && manifest.name.trim()) || fileName.replace(/\.zip$/i, "").trim() || "Imported project";
   const bookmarks = Array.isArray(manifest.bookmarks) ? manifest.bookmarks.filter(isBookmark) : [];
   const publish = cleanTargets(manifest.publish);
-  return { content: { name, icon, color, bookmarks, folders, files: kept, ...(publish.length ? { publish } : {}), ...keptXslt(cleanXslt(manifest.xslt)) }, skipped };
+  return { content: { name, icon, color, bookmarks, folders, files: kept, ...(publish.length ? { publish } : {}), ...keptXslt(cleanXslt(manifest.xslt)), ...keptRegisters(cleanRegisters(manifest.registers)) }, skipped };
 }
 
 /** Imports an archive as a new project, all of it or nothing. */

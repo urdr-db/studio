@@ -16,6 +16,8 @@ Query results show as a table on request (`src/lib/resultTable.ts`, `src/compone
 
 What's in this collection (`src/screens/Contents.tsx`, `src/lib/contents.ts`) counts elements, attributes and values with ordinary queries that read every document of the place, so it starts from Browse's menu or its own **Count** button and never by itself. The counts stay while other pages show. An odd spelling is a name or value at least 20 times rarer than one that differs by a letter, by case or by punctuation; anything with a digit or under four letters is left alone.
 
+**Tag from the register…** (`src/editor/registerPicker.ts`, `src/lib/registers.ts`, `src/components/Registers.tsx`) reads the entries (`person`, `personGrp`, `place`, `org`, `object` and `event` with an `xml:id`) of the TEI files named as registers, and writes `ref` on the name. Which files they are is kept in the project's record or its `.urdr-studio.json` (`registers`), or without a project in `localStorage` by database. A stored register is read with a query, again after a minute or once something was saved from Studio. A pointer is the register's address as seen from the document and the id, the id alone, or a prefix and the id.
+
 Logs lists every request Studio sent to the server since the page opened, except the checks made as the user types, with how long it took and how it ended; Home's Activity card shows the latest. An administrator can switch it to the server's own log of every session (`readServerLog`, decision `server-log`).
 Guides shows the user guide (`docs/guide`), read into Studio when it is built: the pages in the order and groups of the guide's README, with search and an outline, and example queries that open in a new query tab.
 

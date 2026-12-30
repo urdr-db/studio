@@ -55,6 +55,9 @@ import { CompareDialog, type Comparison } from "../components/Compare";
 import { editorText, mergeTexts } from "../lib/merge";
 import { ResultTable } from "../components/ResultTable";
 import { sorted, tableOf, toCsv, toPaste, type Row, type Sorting } from "../lib/resultTable";
+import { RegistersDialog } from "../components/Registers";
+import { databaseRegisters, entriesOf, pointerTo, setDatabaseRegisters, storedEntries, type Entry, type RegisterSettings } from "../lib/registers";
+import type { RegisterSource } from "../editor/registerPicker";
 import { readStored, readToCompare } from "../lib/stored";
 import { Icon } from "../components/Icon";
 import { HeadButton } from "../components/PanelHead";
@@ -71,7 +74,7 @@ import { highlighted, highlightedBlocks, type CodeKind } from "../editor/highlig
 import { below, useDismiss } from "../lib/dismiss";
 import { editorSize, EXPLORER, explorerName, useStoredSize } from "../lib/layout";
 import { clearHistory, finishRun, historyRuns, KEEP_UNSAVED, loadHistory, loadTabs, onHistory, pushHistory, removeHistory, saveTabs, type Run as PastRun, type StoredDocument, type StoredTab } from "../lib/storage";
-import { badName, changeXslt, createFile, fileKind, getProject, listEntries, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, readBytes, readFile, updateProject, within, writeFile, xsltSettings, type FileRef, type Project, type StylesheetRun } from "../lib/projects";
+import { badName, changeXslt, createFile, fileKind, getProject, listEntries, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, projectRegisters, setProjectRegisters, readBytes, readFile, updateProject, within, writeFile, xsltSettings, type FileRef, type Project, type StylesheetRun } from "../lib/projects";
 import { withFiles } from "../lib/previewFiles";
 import { tabName } from "../lib/tabname";
 import { textActions } from "../lib/editmenu";
@@ -131,6 +134,8 @@ const REFRESH_DELAY = 600;
 /** How long a document tab's schema outline is used before it is asked
  * for again while the text is checked. */
 const OUTLINE_AGE = 30_000;
+/** How long a stored register's entries are used before it is read again. */
+const REGISTER_AGE = 60_000;
 
 const OUTPUTS: { value: OutputMethod | "auto"; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -985,6 +990,10 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
   const [savingTo, setSavingTo] = useState<number>();
   /** The stylesheet tab whose project's schemas are being chosen. */
   const [schemasFor, setSchemasFor] = useState<number>();
+  /** The dialog that names the registers, and what goes on after it. */
+  const [namingRegisters, setNamingRegisters] = useState<{ id: number; settings: RegisterSettings; then?: () => void }>();
+  /** The stored registers read, each with when. */
+  const registersRead = useRef(new Map<string, { at: number; entries: Promise<Entry[]> }>());
   const paused = useRef(new Set<number>());
   const writeNow = (id: number) => {
     window.clearTimeout(writes.current.get(id));
@@ -1387,6 +1396,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       const check = !force && known ? { expectedVersion: known } : {};
       const version = ref.binary ? await client.storeBinary(ref.database, ref.path, text, check) : await client.storeDocument(ref.database, ref.path, text, check);
       saved.current.set(id, text);
+      registersRead.current.clear();
       const dirty = tabText(id) !== text;
       patch(id, (t) => ({ saving: false, document: { ...t.document!, version, dirty } }));
       note(id, { kind: "info", text: `Saved at ${clock()}.` });
@@ -1439,6 +1449,63 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     putText(id, text);
     patch(id, (t) => ({ document: { ...t.document!, version, dirty: true } }));
     await saveDocument(false, version);
+  };
+
+  /** The project whose registers count for a tab: its file's, or else the
+   * one open. */
+  const registerProject = (tab: Tab) => tab.file?.project ?? project?.id;
+
+  /** Which registers a tab's names point into: the project's, or without
+   * any, those this browser was told for the document's database. */
+  const registersOf = async (tab: Tab): Promise<RegisterSettings> => {
+    const id = registerProject(tab);
+    const own = id === undefined ? undefined : await projectRegisters(id);
+    if (own?.registers.length || !tab.document) return own ?? databaseRegisters("");
+    return databaseRegisters(tab.document.database);
+  };
+
+  /** A register's entries. A project's file is read as it is now; a
+   * stored one is asked for again after a minute, or once it was saved
+   * from here. */
+  const readRegister = async (tab: Tab, register: string): Promise<Entry[]> => {
+    if (!register.startsWith("/")) {
+      const id = registerProject(tab);
+      const open = tabsRef.current.find((t) => !t.loading && t.file?.project === id && t.file?.path === register);
+      const text = open ? tabText(open.id) : id === undefined ? undefined : (await readFile({ project: id, path: register }))?.text;
+      if (text === undefined) throw new Error(`${register} is not in the project.`);
+      return entriesOf(text, register);
+    }
+    if (!client) throw new Error(`Log in to read ${register}.`);
+    const had = registersRead.current.get(register);
+    if (had && Date.now() - had.at < REGISTER_AGE) return had.entries;
+    const entries = storedEntries(client, register);
+    registersRead.current.set(register, { at: Date.now(), entries });
+    entries.catch(() => registersRead.current.delete(register));
+    return entries;
+  };
+
+  /** Where a tab's text is, as the settings of registers write a place. */
+  const placeOf = (tab: Tab, register: string): string | undefined => {
+    if (tab.document) return `/${tab.document.database}/${tab.document.path}`;
+    if (!tab.file) return undefined;
+    const link = register.startsWith("/") ? projectParts.linkOf?.(tab.file.path) : undefined;
+    return link ? `/${link.database}/${link.path}` : tab.file.path;
+  };
+
+  const registerSource = (id: number): RegisterSource | undefined => {
+    const tab = tabsRef.current.find((t) => t.id === id);
+    if (!tab || tab.stylesheet || (!tab.document && !tab.file)) return undefined;
+    return {
+      async open() {
+        const settings = await registersOf(tab);
+        if (!settings.registers.length) return undefined;
+        return {
+          entries: Promise.all(settings.registers.map((r) => readRegister(tab, r))).then((all) => all.flat()),
+          pointer: (e) => pointerTo(e, placeOf(tab, e.document), settings),
+        };
+      },
+      settings: (then) => void registersOf(tab).then((settings) => setNamingRegisters({ id, settings, then })),
+    };
   };
 
   /** Indents the active document; one undo step takes it back. */
@@ -1826,7 +1893,21 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     await saver.save(ref, text);
   };
 
+  const namingTab = namingRegisters && tabs.find((t) => t.id === namingRegisters.id);
+  /** Places a register may be: the project's XML files, and what is
+   * stored, step by step. */
+  const suggestRegister = async (typed: string): Promise<Suggestion[]> => {
+    const id = namingTab && registerProject(namingTab);
+    const files = typed.startsWith("/") || id === undefined ? undefined : await getProject(id).then((p) => p && listEntries(p));
+    const own = rank((files?.files ?? []).filter((f) => f.path.endsWith(".xml")).map((f) => ({ value: f.path, detail: "project" })), typed);
+    const [, database = "", rest] = /^\/?([^/]*)(?:\/(.*))?$/s.exec(typed) ?? [];
+    const places = contextSuggestions(lister);
+    const stored = rest === undefined ? (await places.databases(database)).map((d) => ({ value: `/${d.value}/`, label: `/${d.value}/`, detail: "database" })) : (await places.paths(database, rest)).map((p) => ({ ...p, value: `/${database}/${p.value}` }));
+    return [...own, ...(typed.startsWith("/") || !own.length ? stored : [])];
+  };
+
   docHandlers.current = {
+    register: registerSource,
     onSave: () => {
       if (active.file) void keepFile();
       else if (active.document) void saveDocument();
@@ -3337,6 +3418,32 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           }}
         />
       )}
+      {namingRegisters && namingTab && (
+        <RegistersDialog
+          settings={namingRegisters.settings}
+          keptIn={registerProject(namingTab) !== undefined ? "Kept with the project." : `Kept in this browser, for documents in ${namingTab.document?.database}.`}
+          example={(s, register) => {
+            const document = /\.\w+$/.test(register) ? register : `${register.replace(/\/$/, "")}/people.xml`;
+            return pointerTo({ id: "ada", tag: "persName", name: "", names: [], detail: "", document }, placeOf(namingTab, register), s);
+          }}
+          suggest={suggestRegister}
+          check={async (register) => {
+            registersRead.current.delete(register);
+            return (await readRegister(namingTab, register)).length;
+          }}
+          onSave={async (settings) => {
+            const id = registerProject(namingTab);
+            if (id !== undefined) await setProjectRegisters(id, settings);
+            else if (namingTab.document) setDatabaseRegisters(namingTab.document.database, settings);
+            onStatus("Registers saved");
+            if (settings.registers.length) window.setTimeout(() => namingRegisters.then?.());
+          }}
+          onClose={() => {
+            setNamingRegisters(undefined);
+            view.current?.focus();
+          }}
+        />
+      )}
       {schemasFor !== undefined && tabs.find((t) => t.id === schemasFor)?.file && (
         <StylesheetSchemasDialog
           project={tabs.find((t) => t.id === schemasFor)!.file!.project}
@@ -3503,10 +3610,15 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       ...(xml
         ? [
             "-" as const,
-            ...ELEMENT_ACTIONS.filter((a) => !readOnly || READING_ACTIONS.has(a.action)).map((a) => ({
+            ...ELEMENT_ACTIONS.filter((a) => (!readOnly || READING_ACTIONS.has(a.action)) && (a.action !== "tagFromRegister" || !active.stylesheet)).map((a) => ({
               label: a.label,
               hint: actionKey(a.action),
-              onSelect: command(elementCommands(() => outlines.current.get(active.id)?.outline)[a.action]),
+              onSelect: command(
+                elementCommands(
+                  () => outlines.current.get(active.id)?.outline,
+                  () => registerSource(active.id),
+                )[a.action],
+              ),
             })),
           ]
         : []),
