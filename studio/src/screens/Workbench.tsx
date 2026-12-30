@@ -32,6 +32,7 @@
 import { checkOffline, find, outlineOffline, PROJECT_SCHEME, staticCheck, stylesheetOutlineOffline, VALIDATOR_BUILT, type StaticProblem } from "../editor/offlineCheck";
 import { outputSchemas } from "../editor/xslComplete";
 import { checkNames, type NameProblem } from "../editor/xslNames";
+import { renamable, renameChanges } from "../editor/xslRename";
 import { readDocs, type SchemaDocs } from "../editor/schemaDocs";
 import { onOddCompile } from "../editor/odd";
 import { OfflineTransformError, projectUri, transformOffline } from "../editor/offlineTransform";
@@ -41,7 +42,7 @@ import { HtmlPreview } from "../components/HtmlPreview";
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { UrdrError, type Client, type DocumentRef, type OutputMethod, type QueryOptions, type ResultItem, type SchemaOutline, type SourceSpan, type Transaction, type TransformOptions } from "@urdr/client";
-import { ConfirmDialog, Dialog } from "../components/Dialog";
+import { ConfirmDialog, Dialog, NameDialog } from "../components/Dialog";
 import { ChangedOnDiskError, FolderAccessError } from "../lib/folderStore";
 import { iconFor, SaveToProjectDialog, useProjectTree } from "../components/Projects";
 import { KindIcon, kindInfo } from "../components/NewKind";
@@ -1782,6 +1783,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     onShowProblems: () => patch(activeRef.current, () => ({ view: "problems" })),
     onFound: (found) => patch(activeRef.current, () => ({ found, view: "found" })),
     navigate: (_tab, v, what) => navigate(v, what),
+    rename: (v) => renameName(v),
   };
 
   /** Reads the schema texts an outline names, a stored document such as
@@ -2368,6 +2370,80 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       }, failed);
     }
     return true;
+  };
+
+  /** The name being renamed: where it is, in which text, and the
+   * stylesheets that may use it; undefined when they can't all be known. */
+  const [renamingName, setRenamingName] = useState<{ tab: number; name: string; offset: number; text: string; stylesheets: string[] | undefined }>();
+  /** Rename on a name the active stylesheet declares; false elsewhere. */
+  const renameName = (v: EditorView): boolean => {
+    const tab = tabsRef.current.find((t) => t.id === activeRef.current);
+    if (!tab?.stylesheet) return false;
+    const text = v.state.doc.toString();
+    const offset = v.state.selection.main.head;
+    const name = renamable(moduleUri(tab), text, offset);
+    if (name === undefined) return false;
+    if (v.state.readOnly) {
+      onStatus("You may read this stylesheet but not change it");
+      return true;
+    }
+    // Looked up afresh: a rename must not miss a stylesheet just added.
+    stylesheetLists.current.clear();
+    void stylesheetsNear(tab).then((stylesheets) => setRenamingName({ tab: tab.id, name, offset, text, stylesheets }));
+    return true;
+  };
+
+  /** Changes a tab's text, shown or not, as an edit of the user's. */
+  const editTab = (id: number, changes: Array<{ from: number; to: number; insert: string }>) => {
+    if (id === activeRef.current && view.current) {
+      view.current.dispatch({ changes, userEvent: "input.rename" });
+      return;
+    }
+    const state = states.current.get(id)!.update({ changes, userEvent: "input.rename" }).state;
+    states.current.set(id, state);
+    const dirty = state.doc.toString() !== saved.current.get(id);
+    patch(id, (t) => (t.document ? { document: { ...t.document, dirty } } : {}));
+    if (tabsRef.current.find((t) => t.id === id)?.file) writeSoon(id);
+    refreshFor(id);
+  };
+
+  /** Opens a stylesheet in a tab behind the active one; its id once its
+   * text is read. */
+  const openBehind = async (uri: string, projectId: string | undefined): Promise<number> => {
+    const stored = storedRef(uri);
+    const file = uri.startsWith(PROJECT_SCHEME) && projectId !== undefined ? { project: projectId, path: decodeURI(uri.slice(PROJECT_SCHEME.length)) } : undefined;
+    if (!stored && !file) throw new Error(`${uri} can't be changed from here.`);
+    const id = Math.max(0, ...tabsRef.current.map((t) => t.id)) + 1;
+    states.current.set(id, docState(id, ""));
+    const path = stored?.path ?? file!.path;
+    const tab: Tab = { id, title: basename(path), named: true, stylesheet: true, document: stored, file, context: null, output: "auto", timeoutMs: 0, run: IDLE, explained: UNEXPLAINED, view: "results", messages: [], loading: "loading" };
+    tabsRef.current = [...tabsRef.current, tab];
+    setTabs((all) => [...all, tab]);
+    await (stored ? load(id, stored) : loadFile(id, file!));
+    return id;
+  };
+
+  /** Renames in every module that uses the name, each in a tab, so that
+   * each can be looked at and undone; all of them, or none. */
+  const applyRename = async (r: NonNullable<typeof renamingName>, newName: string) => {
+    const tab = tabsRef.current.find((t) => t.id === r.tab);
+    if (!tab || tabText(tab.id) !== r.text) throw new Error("The stylesheet changed meanwhile. Close this and rename again.");
+    const projectId = tab.file?.project ?? project?.id;
+    const modules = await renameChanges(moduleUri(tab), r.text, r.offset, newName, (uri) => readModule(uri, projectId), r.stylesheets ?? []);
+    if (!modules.length) return;
+    for (const m of modules) {
+      const stored = storedRef(m.uri);
+      if (stored && !canWrite(stored.database, stored.path)) throw new Error(`The name is also used in ${moduleName(m.uri)}, which you may not change.`);
+    }
+    const tabOf = (uri: string) => tabsRef.current.find((t) => (t.file || t.document ? moduleUri(t) === uri && (!t.file || t.file.project === projectId) : t.id === tab.id && moduleUri(t) === uri))?.id;
+    const places: Array<{ id: number; m: (typeof modules)[number] }> = [];
+    for (const m of modules) places.push({ id: tabOf(m.uri) ?? (await openBehind(m.uri, projectId)), m });
+    for (const { id, m } of places) if (tabText(id) !== m.text) throw new Error(`${moduleName(m.uri)} could not be read, or changed meanwhile. Nothing was renamed.`);
+    for (const { id, m } of places) editTab(id, m.changes);
+    const uses = modules.reduce((n, m) => n + m.changes.length, 0);
+    const unsaved = modules.filter((m) => storedRef(m.uri)).length;
+    onStatus(`Renamed in ${uses} ${uses === 1 ? "place" : "places"}${modules.length > 1 ? ` in ${modules.length} stylesheets` : ""}${unsaved > 1 ? "; save each of them" : ""}`);
+    requestAnimationFrame(() => view.current?.focus());
   };
 
   // The Outline of a stylesheet or XQuery tab, from its text a moment
@@ -2976,6 +3052,21 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
           Its transaction on {tabs.find((t) => t.id === closingTx)?.tx?.database} is still open. Closing the tab rolls it back, so none of its steps are saved. To keep them, commit first.
         </ConfirmDialog>
       )}
+      {renamingName && (
+        <NameDialog
+          title={`Rename ${renamingName.name}`}
+          lead={
+            renamingName.stylesheets
+              ? "Every use changes with it, also in the stylesheets this one includes and those that include it. They open in tabs."
+              : "The database has too many collections to look through, or can't be read. Stylesheets that include this one and use the name may not be found."
+          }
+          label="New name"
+          action="Rename"
+          initial={renamingName.name}
+          onClose={() => setRenamingName(undefined)}
+          onSubmit={(name) => applyRename(renamingName, name)}
+        />
+      )}
       {httpAsk !== undefined && (
         <ConfirmDialog
           title="Download schemas over plain http?"
@@ -3095,6 +3186,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       (xml || !!language) && "-",
       !!language && { label: "Go to definition", hint: actionKey("goToDefinition"), onSelect: command((view) => navigate(view, "definition")) },
       !!language && { label: "Find references", hint: actionKey("findReferences"), onSelect: command((view) => navigate(view, "references")) },
+      !!active.stylesheet && !readOnly && renamable(moduleUri(active), text, v.state.selection.main.head) !== undefined && { label: "Rename name…", hint: actionKey("renameElement"), onSelect: command((view) => renameName(view)) },
       !!language && { label: "Show outline", onSelect: () => patch(active.id, () => ({ view: "outline" })) },
       xml && !language && { label: "Go to id", hint: actionKey("goToDefinition"), onSelect: command((view) => navigate(view, "definition") || elementCommands(() => undefined).goToDefinition(view)) },
       xml && !language && {

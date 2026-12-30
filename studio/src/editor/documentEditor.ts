@@ -27,6 +27,7 @@ import { deleteElementTags, elementActions, findPointers, goToId, goToMatchingTa
 import { documentCompletions } from "./xmlComplete";
 import type { ModuleReader } from "./codeNavigation";
 import { xpathCompletions } from "./xslNames";
+import { argumentHints } from "./xslHints";
 import { attributeHover } from "./xmlHover";
 import type { SchemaDocs } from "./schemaDocs";
 import type { SchemaOutline } from "@urdr/client";
@@ -67,6 +68,9 @@ export interface DocumentHandlers {
    * includes and imports; false where the tab is no stylesheet, so that
    * the keys go to ids and their pointers instead. */
   navigate?(tab: number, view: EditorView, what: "definition" | "references"): boolean;
+  /** Renames the name at the cursor that the stylesheet declares; false
+   * where there is none, so that the key renames the element or id. */
+  rename?(view: EditorView): boolean;
 }
 
 /** The path of elements to the caret in `state`, as the status line shows
@@ -190,7 +194,10 @@ export function documentExtensions(handlers: { current: DocumentHandlers }, tab:
     attributeHover(
       () => handlers.current.outline?.(tab),
       () => handlers.current.docs?.(tab),
+      () => handlers.current.stylesheet?.(tab),
     ),
+    // The arguments of a call, as it is typed in a stylesheet.
+    argumentHints(() => handlers.current.stylesheet?.(tab)),
     syntaxHighlighting(highlighter),
     editorTheme,
     tooltips({ parent: document.body }),
@@ -203,6 +210,7 @@ export function documentExtensions(handlers: { current: DocumentHandlers }, tab:
     presetKeys({
       ...commonActions,
       ...elementCommands(() => handlers.current.outline?.(tab)),
+      renameElement: (view) => handlers.current.rename?.(view) || renameElement(view),
       goToDefinition: (view) => handlers.current.navigate?.(tab, view, "definition") || goToId(view),
       format: () => (handlers.current.onFormat(), true),
       run: () => (handlers.current.onRun ? (handlers.current.onRun(), true) : false),

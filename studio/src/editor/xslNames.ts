@@ -27,7 +27,7 @@ import { SCHEMAS_SCHEME } from "./xslComplete";
 import { FUNCTIONS, functionCompletion, PREFIXES } from "./xqueryComplete";
 
 /** The engine's functions, as the extension's code takes them. */
-const BUILTINS: readonly Builtin[] = FUNCTIONS.map((f) => ({
+export const BUILTINS: readonly Builtin[] = FUNCTIONS.map((f) => ({
   prefix: f.prefix,
   name: f.name,
   namespace: PREFIXES[f.prefix] ?? "",
@@ -39,7 +39,7 @@ const BUILTINS: readonly Builtin[] = FUNCTIONS.map((f) => ({
  * from one check to the next. */
 const parsed = new Map<string, Module>();
 const KEPT = 100;
-function parse(text: string): Module {
+export function parse(text: string): Module {
   const had = parsed.get(text);
   if (had) {
     // The last used stay longest.
@@ -82,7 +82,7 @@ function shippedIndex(file: string): Promise<Index> {
 /** The schemas of the documents a stylesheet reads, for the namespaces its
  * XPath can name elements in: TEI and XHTML ship with Studio. One that
  * can't be read is left out, and nothing is said of its names. */
-async function inputsOf(namespaces: Iterable<string>): Promise<Inputs> {
+export async function inputsOf(namespaces: Iterable<string>): Promise<Inputs> {
   const read = await Promise.all(
     inputSchemas(namespaces, {}, (file) => SCHEMAS_SCHEME + file).map(async (s) => {
       const index = await shippedIndex(s.hint.uri.slice(SCHEMAS_SCHEME.length)).catch(() => undefined);
