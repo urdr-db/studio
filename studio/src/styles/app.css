@@ -395,8 +395,7 @@ textarea.input.mono {
   color: #eef5f1;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 32px;
+  gap: 24px;
   padding: 52px 56px;
   /* Presses fall through to the ink, which they stir, rather than select
      words. */
@@ -428,6 +427,8 @@ textarea.input.mono {
 .hero .wordmark {
   /* The U's stem, not its side bearing, stands on the words' left edge. */
   margin-left: -0.075em;
+  /* The name and the line under it stand at the foot. */
+  margin-top: auto;
   font-size: clamp(96px, 12vw, 176px);
   font-weight: 600;
   line-height: 0.9;
@@ -476,6 +477,7 @@ textarea.input.mono {
   .connect .hero {
     flex: 1 0 auto;
     min-height: 0;
+    gap: 14px;
     padding: 32px 28px 24px;
   }
 

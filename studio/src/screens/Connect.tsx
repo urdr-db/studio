@@ -293,8 +293,9 @@ export function Connect({ onConnected, onOffline, onBack, checking = false, aske
         <Marble />
       </div>
       <section className="hero" aria-label="Urðr">
-        {checking ? <CheckingWords /> : <span className="tagline">Pour in XML. Draw up answers.</span>}
+        {checking && <CheckingWords />}
         <span className="wordmark">Urðr</span>
+        <span className="tagline">Pour in XML. Draw up answers.</span>
       </section>
       <main inert={checking || undefined} aria-hidden={checking || undefined}>
         <div className="start">
