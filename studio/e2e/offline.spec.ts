@@ -496,3 +496,86 @@ test("the offline app marks a stylesheet's undeclared, unknown and unused names,
   await typeIn("$");
   await expect(labels.getByText("$lang", { exact: true })).toBeVisible();
 });
+
+test("the offline app explains a stylesheet's names, hints a call's arguments, and renames across its modules", async ({ page }) => {
+  await page.goto("./");
+  await start(page).getByRole("button", { name: "Start without a server" }).click();
+  await page.getByRole("button", { name: "New project" }).first().click();
+  await dialog(page).getByLabel("Name").fill("Rename");
+  await dialog(page).getByRole("radio", { name: "This browser" }).click();
+  await dialog(page).getByRole("button", { name: "Create" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  const editor = page.getByRole("textbox", { name: "Document" });
+  const tab = (name: string) => page.getByRole("tablist", { name: "Queries" }).getByRole("tab", { name });
+  const head = `<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:f="urn:f" exclude-result-prefixes="f" expand-text="yes">`;
+  const kept = async () => {
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.locator(".statusline")).toContainText("Kept in the project");
+  };
+
+  // Two modules use what lib.xsl declares; one of them is closed.
+  await newFile(page, "lib.xsl");
+  await replaceDocument(page, `${head}\n<!-- The language of the page. -->\n<xsl:param name="lang" as="xs:string" select="'en'" xmlns:xs="http://www.w3.org/2001/XMLSchema"/>\n<xsl:function name="f:label"><xsl:param name="key"/><xsl:param name="plural"/><xsl:sequence select="$key"/></xsl:function>\n</xsl:stylesheet>`);
+  await kept();
+  await newFile(page, "other.xsl");
+  await replaceDocument(page, `${head}\n<xsl:include href="lib.xsl"/>\n<xsl:template match="/"><p class="{$lang}">{$lang}</p></xsl:template>\n</xsl:stylesheet>`);
+  await kept();
+  await tab("other.xsl").click({ button: "middle" });
+  await expect(tab("other.xsl")).toHaveCount(0);
+
+  await newFile(page, "main.xsl");
+  await replaceDocument(page, `${head}\n<xsl:include href="lib.xsl"/>\n<xsl:template match="/"><p>{$lang}</p></xsl:template>\n</xsl:stylesheet>`);
+  // XPath in the text is coloured as XPath, and XSLT's own tags stand out.
+  await expect(editor.locator(".t-var", { hasText: "lang" })).toHaveCount(1);
+  await expect(editor.locator(".t-kw", { hasText: "xsl:template" })).toHaveCount(2);
+
+  // What $lang is, though another module declares it, with its comment.
+  const card = page.locator(".cm-attrHint");
+  await editor.locator(".t-var", { hasText: "lang" }).hover();
+  await expect(card).toContainText("param $lang as xs:string := 'en'");
+  await expect(card).toContainText("The language of the page.");
+  await expect(card).toContainText("Declared in lib.xsl.");
+  // What an instruction does.
+  await page.mouse.move(0, 0);
+  await expect(card).toHaveCount(0);
+  await editor.locator(".t-kw", { hasText: "xsl:include" }).hover();
+  await expect(card).toContainText("<xsl:include>");
+  await expect(card.locator(".cm-attrHint-doc")).not.toBeEmpty();
+  await page.mouse.move(0, 0);
+
+  // Renamed from its use: in the open tabs, and in other.xsl, which opens.
+  await editor.locator(".t-var", { hasText: "lang" }).click();
+  await page.keyboard.press("F2");
+  await expect(dialog(page)).toContainText("Rename lang");
+  // What is no name is refused, and nothing changes.
+  await dialog(page).getByLabel("New name").fill("1st");
+  await dialog(page).getByRole("button", { name: "Rename" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("can't be a name");
+  await dialog(page).getByLabel("New name").fill("language");
+  await dialog(page).getByRole("button", { name: "Rename" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator(".statusline")).toContainText("Renamed in 4 places in 3 stylesheets");
+  await expect(editor).toContainText("{$language}");
+  await tab("lib.xsl").click();
+  await expect(editor).toContainText(`<xsl:param name="language"`);
+  await tab("other.xsl").click();
+  await expect(editor).toContainText(`<p class="{$language}">{$language}</p>`);
+  // Each tab undoes its own part.
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toContainText(`<p class="{$lang}">{$lang}</p>`);
+
+  // The arguments of a call, the one being written in bold.
+  await tab("main.xsl").click();
+  await replaceDocument(page, `${head}<xsl:include href="lib.xsl"/><xsl:variable name="v" select=""/></xsl:stylesheet>`);
+  for (let i = 0; i < `"/></xsl:stylesheet>`.length; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("f:label(");
+  const hint = page.locator(".cm-argHint");
+  await expect(hint).toContainText("f:label($key, $plural)");
+  await expect(hint.locator("strong")).toHaveText("$key");
+  await page.keyboard.type("1, ");
+  await expect(hint.locator("strong")).toHaveText("$plural");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(hint).toHaveCount(0);
+});

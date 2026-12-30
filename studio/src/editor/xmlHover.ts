@@ -25,6 +25,9 @@ import type { SchemaOutline } from "@urdr/client";
 import { namesIn, outlineNames, SCAN_LIMIT } from "./xmlComplete";
 import { analyse, namespaceAt, referenceKind, type Analysis } from "./xmlrefs";
 import type { SchemaDocs } from "./schemaDocs";
+import { XSL_ATTRIBUTES, XSL_ELEMENTS } from "@urdr/extension/xsl-docs.ts";
+import { explainName, explanation, type StylesheetTab } from "./xslHints";
+import { XSLT_NS } from "./xslComplete";
 
 /** At most this many values are shown; the rest are counted. */
 const SHOWN = 40;
@@ -397,6 +400,8 @@ const theme = EditorView.theme({
   ".cm-attrHint-more": { color: "var(--muted)", fontFamily: "var(--font-ui)", fontSize: "var(--xs)", alignSelf: "center", marginLeft: "4px" },
   ".cm-attrHint-keys": { color: "var(--faint)", fontSize: "var(--xs)", borderTop: "1px solid var(--border)", paddingTop: "6px" },
   ".cm-attrHint-doc": { color: "var(--text)", lineHeight: "1.45" },
+  ".cm-attrHint-signature": { margin: "0", fontFamily: "var(--font-code)", fontSize: "12.5px", lineHeight: "1.5", whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "9em", overflowY: "auto" },
+  ".cm-attrHint-rule": { width: "100%", margin: "0", border: "0", borderTop: "1px solid var(--border)" },
   ".cm-attrHint-contains": { fontFamily: "var(--font-code)", fontSize: "12px", color: "var(--text)", lineHeight: "1.5", maxHeight: "7.5em", overflowY: "auto" },
   ".cm-attrHint-folded": { display: "grid", gap: "8px" },
   ".cm-attrHint-folded[hidden]": { display: "none" },
@@ -413,25 +418,56 @@ const theme = EditorView.theme({
   ".cm-attrHint-fold:hover": { backgroundColor: "color-mix(in srgb, var(--text) 13%, transparent)" },
 });
 
+/** The card of a name in a stylesheet's XPath: what it is. */
+function explainedCard(view: EditorView, markdown: string, problems: Marked[]): TooltipView {
+  const box = el("div", "cm-attrHint");
+  const shown = problemBlocks(view, problems);
+  box.append(...shown.dom, ...explanation(markdown));
+  return { dom: box, mount: shown.mount };
+}
+
+/** What `docs` says of XSLT's own `element`, or of its `attribute`. */
+function xslDoc(view: EditorView, from: number, element: string, attribute?: string): string | undefined {
+  // The root declares the prefix in its own tag, after its name.
+  const rest = view.state.sliceDoc(from, from + 4096);
+  const end = rest.indexOf(">") + 1;
+  const xslAt = (to: number) => namespaceAt(view.state.sliceDoc(Math.max(0, from - SCAN_LIMIT), to), element) === XSLT_NS;
+  if (!xslAt(from) && !xslAt(from + end)) return undefined;
+  const docs = attribute === undefined ? XSL_ELEMENTS : XSL_ATTRIBUTES;
+  const name = attribute ?? element.slice(element.indexOf(":") + 1);
+  return Object.hasOwn(docs, name) ? docs[name] : undefined;
+}
+
 /** The hover cards of document tabs, for attributes and element names;
  * `outline` gives the schema's outline when it is known, and `docs` the
- * documentation its texts carry. */
-export function attributeHover(outline: () => SchemaOutline | undefined, docs: () => SchemaDocs | undefined = () => undefined): Extension[] {
+ * documentation its texts carry. In a stylesheet (`stylesheet`), names in
+ * its XPath get a card of their own. */
+export function attributeHover(outline: () => SchemaOutline | undefined, docs: () => SchemaDocs | undefined = () => undefined, stylesheet: StylesheetTab = () => undefined): Extension[] {
   return [
     hoverTooltip(
-      (view, pos, side): Tooltip | null => {
+      async (view, pos, side): Promise<Tooltip | null> => {
         const named = elementNameAt(view.state, pos, side);
         if (named) {
-          const hint = elementHint(view.state, named.name, outline(), docs());
+          const about = xslDoc(view, named.from - 1, named.name);
+          const spec = elementHint(view.state, named.name, outline(), docs());
+          const hint = about ? { attributes: [], children: [], text: false, ...spec, doc: about } : spec;
           // A problem at a tag is marked from its "<".
           const problems = problemsIn(view, named.from - 1, named.to);
           if (!hint && !problems.length) return null;
           return { pos: named.from, end: named.to, above: true, create: () => elementCard(view, named.name, hint, problems) };
         }
+        const doc0 = view.state.doc;
+        const name = await explainName(stylesheet, doc0.toString(), pos).catch(() => undefined);
+        // The text changed meanwhile: the places are no longer right.
+        if (view.state.doc !== doc0) return null;
+        if (name) {
+          const problems = problemsIn(view, name.start, name.end);
+          return { pos: name.start, end: name.end, above: true, create: () => explainedCard(view, name.markdown, problems) };
+        }
         const at = attributeAt(view.state, pos, side);
         if (!at) return null;
         const hint = attributeHint(view.state, at, outline());
-        const doc = docs()?.attributes.get(at.attribute.slice(at.attribute.indexOf(":") + 1));
+        const doc = xslDoc(view, at.from, at.element, at.attribute) ?? docs()?.attributes.get(at.attribute.slice(at.attribute.indexOf(":") + 1));
         const problems = problemsIn(view, at.from, at.to);
         if (!hint && !doc && !problems.length) return null;
         return { pos: at.from, end: at.to, above: true, create: () => card(view, at, hint, doc, problems) };

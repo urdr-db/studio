@@ -5,8 +5,10 @@
 // extension (syntaxes/xpath-attributes.injection.json and
 // xpath-avt.injection.json), which colours the same attributes; keep the
 // two in step.
-import { parseMixed, type Input } from "@lezer/common";
-import { LanguageSupport } from "@codemirror/language";
+import { parseMixed, type Input, type SyntaxNode } from "@lezer/common";
+import { RangeSetBuilder } from "@codemirror/state";
+import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from "@codemirror/view";
+import { LanguageSupport, syntaxTree } from "@codemirror/language";
 import { xml, xmlLanguage } from "@codemirror/lang-xml";
 import { xqueryLanguage } from "./highlight";
 
@@ -59,11 +61,66 @@ function isStylesheet(input: Input): boolean {
   return known;
 }
 
-/** XML support that colours the XPath in attributes. */
+/** Whether the `{…}` in a text is XPath there: the nearest element around
+ * it that says so has `expand-text="yes"`. */
+function expandsText(text: SyntaxNode, input: Input): boolean {
+  for (let e = text.parent; e; e = e.parent) {
+    const tag = e.name === "Element" ? e.getChild("OpenTag") : null;
+    for (const a of tag?.getChildren("Attribute") ?? []) {
+      const m = /^(?:[\w.-]+:)?expand-text\s*=\s*["']\s*(\w+)/.exec(input.read(a.from, a.to));
+      if (m) return m[1] === "yes" || m[1] === "true" || m[1] === "1";
+    }
+  }
+  return false;
+}
+
+/** The names of XSLT's own elements, marked apart from those the
+ * stylesheet writes. */
+const xslTag = Decoration.mark({ class: "t-kw" });
+const xslTags = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = marks(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || syntaxTree(u.state) !== syntaxTree(u.startState)) this.decorations = marks(u.view);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+function marks(view: EditorView): DecorationSet {
+  const { state } = view;
+  // The prefix it gives XSLT's namespace, near its start; none when it is
+  // the default namespace, where every element would be marked.
+  const prefix = /\bxmlns:([\w.-]+)\s*=\s*["']http:\/\/www\.w3\.org\/1999\/XSL\/Transform["']/.exec(state.sliceDoc(0, 4096))?.[1];
+  if (!prefix) return Decoration.none;
+  const out = new RangeSetBuilder<Decoration>();
+  for (const { from, to } of view.visibleRanges) {
+    syntaxTree(state).iterate({
+      from,
+      to,
+      enter: (n) => {
+        if (n.name === "TagName" && state.sliceDoc(n.from, n.from + prefix.length + 1) === `${prefix}:`) out.add(n.from, n.to, xslTag);
+      },
+    });
+  }
+  return out.finish();
+}
+
+/** XML support that colours the XPath in attributes and in the text of
+ * templates, and XSLT's own tags. */
 export function xmlWithXPath(): LanguageSupport {
   const plain = xml();
   const language = xmlLanguage.configure({
     wrap: parseMixed((node, input) => {
+      if (node.name === "Text") {
+        if (!isStylesheet(input)) return null;
+        const text = input.read(node.from, node.to);
+        if (!text.includes("{") || !expandsText(node.node, input)) return null;
+        const overlay = templateRanges(text, node.from);
+        return overlay.length ? { parser: xqueryLanguage.parser, overlay } : null;
+      }
       if (node.name !== "AttributeValue") return null;
       const from = node.from + 1;
       const to = input.read(node.to - 1, node.to) === input.read(node.from, from) && node.to - node.from > 1 ? node.to - 1 : node.to;
@@ -78,5 +135,5 @@ export function xmlWithXPath(): LanguageSupport {
       return overlay.length ? { parser: xqueryLanguage.parser, overlay } : null;
     }),
   });
-  return new LanguageSupport(language, plain.support);
+  return new LanguageSupport(language, [plain.support, xslTags]);
 }
