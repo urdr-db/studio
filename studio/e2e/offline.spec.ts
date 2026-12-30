@@ -589,3 +589,42 @@ test("the offline app explains a stylesheet's names, hints a call's arguments, a
   await page.keyboard.press("Escape");
   await expect(hint).toHaveCount(0);
 });
+
+test("the offline app renames a function in every query of a project that imports it", async ({ page }) => {
+  await page.goto("./");
+  await start(page).getByRole("button", { name: "Start without a server" }).click();
+  await page.getByRole("button", { name: "New project" }).first().click();
+  await dialog(page).getByLabel("Name").fill("Queries");
+  await dialog(page).getByRole("radio", { name: "This browser" }).click();
+  await dialog(page).getByRole("button", { name: "Create" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  const query = page.getByRole("textbox", { name: "Query" });
+  const tab = (name: string) => page.getByRole("tablist", { name: "Queries" }).getByRole("tab", { name });
+  const file = async (name: string, text: string) => {
+    await newFile(page, name);
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    await query.fill(text);
+    await expect(query).toHaveText(text);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.locator(".statusline")).toContainText("Kept in the project");
+  };
+  await file("lib.xqm", `module namespace n = "urn:n"; declare function n:twice($x) { 2 * $x };`);
+  await file("closed.xq", `import module namespace n = "urn:n" at "lib.xqm"; n:twice(1)`);
+  await tab("closed.xq").click({ button: "middle" });
+  await expect(tab("closed.xq")).toHaveCount(0);
+  await file("main.xq", `import module namespace n = "urn:n" at "lib.xqm"; n:twice(2)`);
+
+  // From the menu too, where the cursor is on the name.
+  await query.locator("span").getByText("n:twice", { exact: true }).click();
+  await query.locator("span").getByText("n:twice", { exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename name…" }).click();
+  await dialog(page).getByLabel("New name").fill("double");
+  await dialog(page).getByRole("button", { name: "Rename" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator(".statusline")).toContainText("Renamed in 3 places in 3 queries");
+  await expect(query).toContainText("n:double(2)");
+  await tab("closed.xq").click();
+  await expect(query).toContainText("n:double(1)");
+  await tab("lib.xqm").click();
+  await expect(query).toContainText("declare function n:double($x)");
+});

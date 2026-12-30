@@ -1,12 +1,14 @@
-// What a name in a stylesheet's XPath is, when pointed at, and the
-// arguments of the function or template being called, as one types: the VS
-// Code extension's own answers (`hoverXslt` and `signatureHelp` in
-// `@urdr/extension/xsl-hover.ts`), drawn as Studio's cards.
+// What a name in a query or a stylesheet's XPath is, when pointed at, and
+// the arguments of the function or template being called, as one types: the
+// VS Code extension's own answers (`@urdr/extension/xsl-hover.ts` and
+// `xquery-hover.ts`), drawn as Studio's cards.
 import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import { EditorView, keymap, showTooltip, ViewPlugin, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { load } from "@urdr/extension/code-nav.ts";
 import { readNamespaces } from "@urdr/extension/xpath-names.ts";
 import { hoverXslt, signatureHelp, type Hover, type SignatureHelp } from "@urdr/extension/xsl-hover.ts";
+import { hoverQuery, querySignature } from "@urdr/extension/xquery-hover.ts";
+import { loadModules, type ModuleLanguage, type ModuleReader } from "./codeNavigation";
 import { el } from "./problemCard";
 import { SCAN_LIMIT } from "./xmlComplete";
 import { BUILTINS, inputsOf, parse, type StylesheetTab } from "./xslNames";
@@ -19,6 +21,16 @@ export async function explainName(stylesheet: StylesheetTab, text: string, offse
   if (!tab || text.length > SCAN_LIMIT) return undefined;
   const modules = await load(tab.uri, text, tab.read, parse);
   return hoverXslt(modules, offset, undefined, BUILTINS, [], undefined, await inputsOf(readNamespaces(modules[0]!), await tab.own?.()));
+}
+
+/** A query tab's address, and what reads the modules it imports. */
+export type QueryTab = () => { uri: string; read: ModuleReader } | undefined;
+
+/** What the name at `offset` of a query is: a function or a variable. */
+export async function explainQueryName(query: QueryTab, text: string, offset: number): Promise<Hover | undefined> {
+  const tab = query();
+  if (!tab || text.length > SCAN_LIMIT) return undefined;
+  return hoverQuery(await loadModules(tab.uri, text, "xquery", tab.read), offset, BUILTINS);
 }
 
 /** The inline Markdown the explanations use, as nodes: **bold**, `code`,
@@ -124,8 +136,9 @@ const HINT_DELAY = 80;
 
 /** Argument hints: they open as `(`, `,` or a `with-param`'s name is
  * typed, or with Ctrl+Shift+Space, follow the cursor through the call,
- * and close with it or on Escape. */
-export function argumentHints(stylesheet: StylesheetTab): Extension {
+ * and close with it or on Escape. `tab` gives the stylesheet or, with
+ * `language` "xquery", the query. */
+export function argumentHints(tabOf: StylesheetTab | QueryTab, language: ModuleLanguage = "xslt"): Extension {
   const plugin = ViewPlugin.fromClass(
     class {
       timer: ReturnType<typeof setTimeout> | undefined;
@@ -146,12 +159,12 @@ export function argumentHints(stylesheet: StylesheetTab): Extension {
       }
       async show() {
         const { state } = this.view;
-        const tab = stylesheet();
+        const tab = tabOf();
         const range = state.selection.main;
         let help: SignatureHelp | undefined;
         if (tab && range.empty && state.doc.length <= SCAN_LIMIT) {
-          const modules = await load(tab.uri, state.doc.toString(), tab.read, parse);
-          help = signatureHelp(modules, range.head, BUILTINS);
+          const modules = await loadModules(tab.uri, state.doc.toString(), language, tab.read);
+          help = (language === "xquery" ? querySignature : signatureHelp)(modules, range.head, BUILTINS);
           // A newer text or cursor has its own coming; another tab's
           // state may be in the view by now.
           if (this.view.state.doc !== state.doc || this.view.state.selection.main.head !== range.head) return;
@@ -178,7 +191,7 @@ export function argumentHints(stylesheet: StylesheetTab): Extension {
       {
         key: "Ctrl-Shift-Space",
         run: (view) => {
-          if (!stylesheet()) return false;
+          if (!tabOf()) return false;
           view.plugin(plugin)?.soon();
           return true;
         },

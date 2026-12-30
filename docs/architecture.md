@@ -196,16 +196,20 @@ keys go to ids and their pointers. The Outline is a tab of the bottom
 panel (Martin's choice), worked out from the text a moment after it
 changes.
 
-**Hovers, argument hints and Rename in stylesheets.** `xslHints.ts` draws
-the extension's `hoverXslt` as an attribute card (its few Markdown forms
-become nodes, never HTML) and its `signatureHelp` as a box above the
-cursor, which opens on `(`, `,` or a quote, or with Ctrl+Shift+Space.
+**Hovers, argument hints and Rename in stylesheets and queries.**
+`xslHints.ts` draws the extension's `hoverXslt` and `hoverQuery` as an
+attribute card (its few Markdown forms become nodes, never HTML) and its
+`signatureHelp` and `querySignature` as a box above the cursor, which
+opens on `(`, `,` or a quote, or with Ctrl+Shift+Space.
 `xslRename.ts` works out a rename's changes with `renameEdits`, which
 refuses one that would change what a name means. F2 asks the workbench
 first (`renameName`), and renames the element or id where the cursor is
 on no declared name. Every changed module gets a tab (`openBehind`), so
 that each part can be seen and undone; the texts are compared first, and
-nothing changes unless all of them can.
+nothing changes unless all of them can. Which other modules may use the
+name comes from the project or database the tab is in (`modulesNear`); a
+query's rename that would reach into another place is refused, as the
+queries there are not looked through.
 
 **XPath colours** (`xpathColours.ts`, ST-12c): the document editor's XML
 language nests the XQuery mode (`xqueryLanguage`) over the values of

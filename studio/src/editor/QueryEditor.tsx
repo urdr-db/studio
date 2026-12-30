@@ -18,6 +18,8 @@ import { setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { problemPopups } from "./problemCard";
 import type { SourceSpan } from "@urdr/client";
 import { hoverCone } from "./hoverCone";
+import { queryHovers } from "./xmlHover";
+import { argumentHints, type QueryTab } from "./xslHints";
 import { highlighter, xqueryLanguage } from "./highlight";
 import { completion } from "./complete";
 import { commonActions, editingKeys } from "./keys";
@@ -126,6 +128,12 @@ export interface EditorHandlers {
   /** Go to Definition and Find References in an XQuery tab, across the
    * modules it imports. */
   navigate?(view: EditorView, what: "definition" | "references"): boolean;
+  /** The query's address and what reads the modules it imports, for
+   * hovers and argument hints. */
+  module?: QueryTab;
+  /** Rename the function or variable at the cursor; false where there is
+   * none. */
+  rename?(view: EditorView): boolean;
 }
 
 /** The editor's extensions; handlers come through a ref so states stay valid. */
@@ -150,6 +158,8 @@ export function editorExtensions(handlers: { current: EditorHandlers }): Extensi
         };
       },
     }),
+    queryHovers(() => handlers.current.module?.()),
+    argumentHints(() => handlers.current.module?.(), "xquery"),
     syntaxHighlighting(highlighter),
     editorTheme,
     tooltips({ parent: document.body }),
@@ -162,6 +172,7 @@ export function editorExtensions(handlers: { current: EditorHandlers }): Extensi
       run: () => (handlers.current.onRun(), true),
       goToDefinition: (view) => handlers.current.navigate?.(view, "definition") ?? false,
       findReferences: (view) => handlers.current.navigate?.(view, "references") ?? false,
+      renameElement: (view) => handlers.current.rename?.(view) ?? false,
     }),
     keymap.of([
       { key: "Mod-Enter", run: () => (handlers.current.onRun(), true) },
