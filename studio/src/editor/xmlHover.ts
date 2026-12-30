@@ -26,7 +26,8 @@ import { namesIn, outlineNames, SCAN_LIMIT } from "./xmlComplete";
 import { analyse, namespaceAt, referenceKind, type Analysis } from "./xmlrefs";
 import type { SchemaDocs } from "./schemaDocs";
 import { XSL_ATTRIBUTES, XSL_ELEMENTS } from "@urdr/extension/xsl-docs.ts";
-import { explainName, explainQueryName, explanation, type QueryTab } from "./xslHints";
+import { explainName, explainQueryName, explanation } from "./xslHints";
+import type { QueryTab } from "./xslNames";
 import type { StylesheetTab } from "./xslNames";
 import { XSLT_NS } from "./xslComplete";
 

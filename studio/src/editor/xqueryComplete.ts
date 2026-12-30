@@ -3,7 +3,8 @@
 // own table), the query's own functions
 // and the variables bound before the cursor, and inside the string of
 // `collection("…")` or `doc("…")` the databases, collections and
-// documents the user may read.
+// documents the user may read. In a path, the elements and attributes of
+// the documents come first (`queryNames` in xslNames.ts).
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult, type CompletionSource } from "@codemirror/autocomplete";
 import { BUILTIN_FUNCTIONS, type BuiltinFunction } from "@urdr/client";
 import { withGhost } from "./complete";
@@ -161,9 +162,22 @@ const LISTING_TTL = 10_000;
  * position of its text; a variable's label has its `$`. */
 export type ImportedNames = (text: string, pos: number) => Promise<Completion[]>;
 
+/** The elements and attributes a path may go on with: `only` they fit
+ * after `@` or an axis, and a `step` comes right after a slash or those. */
+export interface PathNames {
+  options: Completion[];
+  only: boolean;
+  step: boolean;
+}
+
 /** The completion source of query tabs; `lister` gives names on the
- * server, `imported` those of imported modules. */
-export function xqueryCompletions(lister: () => Lister | undefined, imported: ImportedNames = async () => []): CompletionSource {
+ * server, `imported` those of imported modules, `names` those of elements
+ * and attributes. */
+export function xqueryCompletions(
+  lister: () => Lister | undefined,
+  imported: ImportedNames = async () => [],
+  names: (text: string, pos: number) => Promise<PathNames | undefined> = async () => undefined,
+): CompletionSource {
   const cache = new Map<string, { at: number; value: Promise<Completion[]> }>();
   const cached = (key: string, load: () => Promise<Completion[]>) => {
     const hit = cache.get(key);
@@ -206,8 +220,25 @@ export function xqueryCompletions(lister: () => Lister | undefined, imported: Im
     const before = ctx.state.doc.sliceString(Math.max(0, ctx.pos - 4000), ctx.pos);
     const path = PATH.exec(before);
     if (path) return paths(ctx, path[1]!, path[3]!);
+    const typed = /[\p{L}_][\p{L}\p{N}\p{M}_.·-]*(?::[\p{L}\p{N}\p{M}_.·-]*)?$/u.exec(before)?.[0] ?? "";
+    // As one types: in a name, or where a step must follow.
+    const found = ctx.explicit || typed || /[/@]$|::$/.test(before) ? await names(ctx.state.doc.toString(), ctx.pos) : undefined;
+    if (ctx.aborted) return null;
+    const from = ctx.pos - typed.length;
+    if (!found?.options.length) return found?.only ? null : code(ctx, before, false);
+    const validFor = typed.includes(":") ? /^[\p{L}\p{N}\p{M}_.·-]*:[\p{L}\p{N}\p{M}_.·-]*$/u : /^[\p{L}\p{N}\p{M}_.·-]*$/u;
+    if (found.only) return { from, options: found.options, validFor };
+    const rest = await code(ctx, before, found.step);
+    if (ctx.aborted) return null;
+    return { from, options: [...found.options, ...(rest?.from === from ? rest.options : [])], validFor: rest?.from === from ? rest.validFor : validFor };
+  };
+
+  /** Keywords, functions and variables. After a slash (`step`), only the
+   * functions, at once. */
+  async function code(ctx: CompletionContext, before: string, step: boolean): Promise<CompletionResult | null> {
     if (inCommentOrString(before)) return null;
     const text = ctx.state.doc.toString();
+    const explicit = ctx.explicit || step;
 
     const v = VAR.exec(before);
     if (v) {
@@ -221,7 +252,7 @@ export function xqueryCompletions(lister: () => Lister | undefined, imported: Im
     }
 
     const w = WORD.exec(before);
-    if (!w && !ctx.explicit) return null;
+    if (!w && !explicit) return null;
     // A name after `<` is a direct element constructor, not a function.
     const start = ctx.pos - (w?.[0].length ?? 0);
     if (/[<$@]$/.test(before.slice(0, before.length - (w?.[0].length ?? 0)))) return null;
@@ -241,19 +272,19 @@ export function xqueryCompletions(lister: () => Lister | undefined, imported: Im
       if (ctx.aborted) return null;
       return { from: start, options, validFor: /^[\w.-]+:[\w.-]*$/ };
     }
-    if (!ctx.explicit && word.length < 2) return null;
+    if (!explicit && word.length < 2) return null;
     options = [
-      ...KEYWORDS.map((k) => ({ label: k, type: "keyword", boost: -1 })),
+      ...(step && !word ? [] : KEYWORDS).map((k) => ({ label: k, type: "keyword", boost: -1 })),
       ...FUNCTIONS.filter((f) => f.prefix === "fn").map((f) => builtinCompletion(f, false)),
       ...Object.keys(PREFIXES).map((p) => andContinue({ label: `${p}:`, type: "namespace", detail: "prefix", info: PREFIXES[p], boost: -2 }, `${p}:`)),
       ...declared.map((f) => functionCompletion(f.name, f.name, !f.params.length, `${f.params.length} argument${f.params.length === 1 ? "" : "s"}`, `Declared in this query: ${f.name}(${f.params.map((p) => `$${p}`).join(", ")})`, 1)),
     ];
     const others = await imported(text, ctx.pos);
     if (ctx.aborted) return null;
-    options.push(...others.filter((o) => o.type === "function" || !word));
+    options.push(...others.filter((o) => o.type === "function" || (!word && !step)));
     // Asked for with nothing typed (Ctrl/⌘.), the variables in scope come
     // first: they are what an expression most often goes on with.
-    if (!word) options = [...variablesBefore(text, start).map((n) => ({ label: `$${n}`, type: "variable", detail: "variable", boost: 2 })), ...options];
+    if (!word && !step) options = [...variablesBefore(text, start).map((n) => ({ label: `$${n}`, type: "variable", detail: "variable", boost: 2 })), ...options];
     return { from: start, options, validFor: word ? /^[\w.-]*$/ : /^[\w.$-]*$/ };
-  };
+  }
 }

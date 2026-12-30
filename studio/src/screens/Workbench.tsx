@@ -2077,8 +2077,8 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     });
   }
 
-  /** The schemas a stylesheet's project has of its own; undefined for a
-   * stylesheet that is in no project, or a project that has none. */
+  /** The schemas a stylesheet's or query's project has of its own; undefined
+   * for one that is in no project, or a project that has none. */
   async function ownSchemas(tab: Pick<StoredTab, "file">): Promise<OwnSchemas | undefined> {
     if (!tab.file) return undefined;
     const { schemas } = await xsltSettings(tab.file.project).catch(() => ({ schemas: {} }));
@@ -2169,7 +2169,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     language: () => (active.xpath || (active.file && fileKind(active.file.path) === "xpath") ? "xpath" : "xquery"),
     navigate: (v, what) => navigate(v, what),
     imported: async (text) => (/\bimport\s+module\b/.test(text) ? importedNames(moduleUri(active), text, stylesheetReader(active)) : []),
-    module: () => ({ uri: moduleUri(active), read: stylesheetReader(active) }),
+    module: () => ({ uri: moduleUri(active), read: stylesheetReader(active), own: () => ownSchemas(active), xpath: handlers.current.language?.() === "xpath" }),
     rename: (v) => renameName(v),
     lister,
   };
