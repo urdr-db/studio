@@ -269,7 +269,7 @@ test.describe("the Search panel", () => {
     await page.getByRole("tab", { name: "count.xq" }).click({ button: "middle" });
     await expect(page.getByRole("tab", { name: "count.xq" })).toHaveCount(0);
     await project(page).getByRole("button", { name: "New folder" }).click();
-    await dialog.getByLabel(/^In /).or(dialog.getByLabel("Name")).first().fill("letters");
+    await dialog.getByLabel(/^In /).or(dialog.getByLabel("Name")).first().fill("shore-notes");
     await dialog.getByRole("button", { name: "Create" }).click();
     await file("one", "XML", ONE);
 
@@ -281,7 +281,7 @@ test.describe("the Search panel", () => {
     await expect(status(page)).toHaveText("5 places in 2 files");
     await expect(files(page)).toHaveCount(2);
     // Only one folder.
-    await choose(panel(page).getByRole("combobox", { name: "Search in" }), "letters");
+    await choose(panel(page).getByRole("combobox", { name: "Search in" }), "shore-notes");
     await expect(status(page)).toHaveText("4 places in 1 file");
     await choose(panel(page).getByRole("combobox", { name: "Search in" }), "Coast");
 
