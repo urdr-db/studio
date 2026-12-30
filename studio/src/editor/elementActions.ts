@@ -10,6 +10,7 @@ import { EditorView, showTooltip, type Command, type Tooltip } from "@codemirror
 import type { SchemaOutline } from "@urdr/client";
 import { idTarget, pointersTo, renameId } from "./idLinks";
 import type { Found } from "../lib/found";
+import { registerPicker } from "./registerPicker";
 import { deleteTags, elementAt, join, matchingTag, selectElement as selectElementRange, split, tagNames } from "./elements";
 import { elementChoices, type ElementChoice } from "./xmlComplete";
 
@@ -81,7 +82,7 @@ function noteTooltip(state: EditorState, text: string): Tooltip {
   };
 }
 
-function say(view: EditorView, text: string) {
+export function say(view: EditorView, text: string) {
   view.dispatch({ effects: sayEffect.of(text) });
   setTimeout(() => {
     if (view.state.field(saying, false)) view.dispatch({ effects: sayEffect.of(null) });
@@ -393,18 +394,37 @@ export const elementActionsTheme = EditorView.theme({
     borderTop: "1px solid var(--border)", // square
   },
   ".cm-surround .cm-surround-empty": { padding: "2px 8px", color: "var(--muted)", fontFamily: "var(--font-ui)" },
+  ".cm-register": { width: "400px", maxWidth: "calc(100vw - 32px)" },
+  ".cm-register ul": { fontFamily: "var(--font-ui)", fontSize: "var(--md)" },
+  ".cm-register li[role=option]": { padding: "4px 8px", gap: "8px", justifyContent: "flex-start" },
+  ".cm-register li .cm-completionDetail": { marginLeft: "auto", fontFamily: "var(--font-code)", fontSize: "var(--sm)" },
+  ".cm-register-detail": { minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--muted)" },
+  ".cm-register-foot": {
+    margin: "6px 6px 0",
+    padding: "4px 8px",
+    border: "0",
+    borderRadius: "5px",
+    background: "none",
+    color: "var(--muted)",
+    font: "inherit",
+    fontSize: "var(--sm)",
+    textAlign: "left",
+    cursor: "pointer",
+  },
+  ".cm-register-foot:hover, .cm-register-foot:focus-visible": { background: "var(--hover)", color: "var(--text)", outline: "none" },
   ".cm-element-note": { padding: "4px 8px", fontFamily: "var(--font-ui)", fontSize: "var(--sm)" },
 });
 
 /** The actions' state and look; the keys come from the keymap preset. */
 export function elementActions() {
-  return [picker, saying, elementActionsTheme];
+  return [picker, saying, registerPicker(), elementActionsTheme];
 }
 
 /** The element actions as menus and Ctrl+K list them. */
 export const ELEMENT_ACTIONS = [
   { action: "surroundWithTags", label: "Surround with tags…" },
   { action: "surroundWithLastTag", label: "Surround with the last tag" },
+  { action: "tagFromRegister", label: "Tag from the register…" },
   { action: "renameElement", label: "Rename element" },
   { action: "deleteElementTags", label: "Delete element tags" },
   { action: "splitElement", label: "Split element" },

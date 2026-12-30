@@ -4548,6 +4548,11 @@ textarea.input.mono {
   width: min(720px, calc(100vw - 32px));
 }
 
+.add-register {
+  align-self: flex-start;
+  margin: -8px 0 0 -8px;
+}
+
 /* ---------- results as a table ---------- */
 .result-table {
   height: 100%;

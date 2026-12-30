@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Tag from the register…** (**Shift+Alt+N**, and in the editor's right-click menu) picks the person, place or organisation a name means from your own TEI registers, instead of typing its id. The word at the cursor is looked up at once, also in an inflected form and without its accents, and years or notes tell namesakes apart. On a name that is tagged already, it changes only where it points. The first time, Studio asks where the registers are: stored documents, collections, or files of the project. A project keeps that with its settings; without one, this browser keeps it for each database.
 - **What's in this collection**, in the menu of a collection or database in Browse, counts which elements and attributes its documents use, in how many documents, and with which values. A rare name or value one letter away from a common one stands out, with the common one beside it. A click on a value opens the query that finds it. Every document is read, so it counts only when asked.
 - **Show as table** sets a query's results in columns: attributes, child elements and map keys, one row for each item. A click on a column's name sorts by it. **Save as CSV** and **Copy table** take every row in the order shown, for a spreadsheet. A result that is one element or array holding the rows is opened up.
 - Downloaded results are named after their tab also when its name holds characters a file name may not.

@@ -23,6 +23,7 @@ export const PRESETS: { value: KeymapPreset; label: string; detail: string }[] =
 export type Action =
   | "surroundWithTags"
   | "surroundWithLastTag"
+  | "tagFromRegister"
   | "deleteElementTags"
   | "splitElement"
   | "joinElements"
@@ -55,6 +56,7 @@ interface Key {
  */
 const KEYS: Record<KeymapPreset, Partial<Record<Action, Key>>> = {
   studio: {
+    tagFromRegister: { key: "Shift-Alt-n" },
     renameElement: { key: "F2" },
     goToMatchingTag: { key: "Mod-Shift-\\" },
     goToDefinition: { key: "F12" },
@@ -75,6 +77,7 @@ const KEYS: Record<KeymapPreset, Partial<Record<Action, Key>>> = {
     deleteElementTags: { key: "Alt-Shift-x", mac: "Mod-Alt-x" },
     splitElement: { key: "Alt-Shift-d", mac: "Ctrl-Alt-d" },
     joinElements: { key: "Alt-Shift-j", mac: "Mod-Alt-j" },
+    tagFromRegister: { key: "Shift-Alt-n" },
     renameElement: { key: "F2" },
     // Oxygen documents no keys for Select Element or Go to Matching Tag;
     // the latter keeps VS Code's Go to Bracket key, as in Studio's preset.
@@ -93,6 +96,7 @@ const KEYS: Record<KeymapPreset, Partial<Record<Action, Key>>> = {
   // XMLSpy's text view. F2 is a bookmark key there; Studio has no
   // bookmarks in the text, so it keeps renaming.
   xmlspy: {
+    tagFromRegister: { key: "Shift-Alt-n" },
     renameElement: { key: "F2" },
     goToMatchingTag: { key: "Mod-Shift-\\" },
     goToDefinition: { key: "F12" },
@@ -168,7 +172,7 @@ export function presetKeys(actions: Partial<Record<Action, Command>>): Extension
   }
   // Studio's preset adds keys of its own only for actions the editors do
   // not bind themselves.
-  for (const action of ["renameElement", "goToMatchingTag", "goToDefinition", "findReferences"] as const) {
+  for (const action of ["tagFromRegister", "renameElement", "goToMatchingTag", "goToDefinition", "findReferences"] as const) {
     const command = actions[action];
     const key = KEYS.studio[action];
     if (command && key) bindings.push({ key: key.key, mac: key.mac, run: (view) => current === "studio" && command(view) });
