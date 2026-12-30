@@ -9,9 +9,11 @@
 // privilege as for every store.
 import { useEffect, useState, type ReactNode } from "react";
 import { UrdrError, type Client } from "@urdr/client";
+import { CompareDialog, type Comparison } from "./Compare";
 import { ConfirmDialog, FormDialog } from "./Dialog";
 import { Select } from "./Select";
 import { checkWellFormed } from "../editor/xmlcheck";
+import { readToCompare } from "../lib/stored";
 import { fileKind, readFile, setLink, type FileLink, type FileRef } from "../lib/projects";
 
 const LAST = "urdr-studio.save-database";
@@ -34,9 +36,10 @@ export interface Saver {
   dialogs: ReactNode;
 }
 
-export function useSaveToDatabase(client: Client | undefined, canWrite: (database: string, path: string) => boolean, onStatus: (text: string) => void, onSaved?: (ref: FileRef, link: FileLink) => void): Saver {
+export function useSaveToDatabase(client: Client | undefined, canWrite: (database: string, path: string) => boolean, onStatus: (text: string) => void, onSaved?: (ref: FileRef, link: FileLink) => void, onText?: (ref: FileRef, text: string) => Promise<void>): Saver {
   const [asking, setAsking] = useState<Pending & { link?: FileLink }>();
   const [conflict, setConflict] = useState<Pending & { target: FileLink; why: "changed" | "exists" }>();
+  const [comparing, setComparing] = useState<Pending & { target: FileLink; version: string; comparison: Comparison }>();
 
   /** Stores and links; answers how it went, or throws what to show. */
   const store = async (p: Pending, target: FileLink, check: { expectedVersion?: string; mode?: "create" }): Promise<"saved" | "conflict"> => {
@@ -105,6 +108,18 @@ export function useSaveToDatabase(client: Client | undefined, canWrite: (databas
           title={conflict.why === "changed" ? "The stored document has changed" : "A document is there already"}
           action="Replace it"
           onClose={() => setConflict(undefined)}
+          other={
+            client && {
+              label: "Compare…",
+              onAct: async () => {
+                const query = storedAsBinary(conflict.ref.path);
+                const now = await readToCompare(client, conflict.target, query);
+                // The project keeps no copy of what was last read, so the
+                // two are shown as they are.
+                setComparing({ ref: conflict.ref, text: conflict.text, target: conflict.target, version: now.version, comparison: { theirs: now.text, mine: conflict.text, query } });
+              },
+            }
+          }
           onConfirm={async () => {
             await store(conflict, conflict.target, {});
           }}
@@ -116,6 +131,19 @@ export function useSaveToDatabase(client: Client | undefined, canWrite: (databas
           {conflict.why === "changed" ? " since you last read or saved it. " : ". "}
           Saving now replaces it with this file.
         </ConfirmDialog>
+      )}
+      {comparing && (
+        <CompareDialog
+          name={comparing.ref.path.split("/").pop()!}
+          comparison={comparing.comparison}
+          onClose={() => setComparing(undefined)}
+          onSave={async (text) => {
+            // The project's file first, so that it and the stored document
+            // stay the same text.
+            if (text !== comparing.text) await onText?.(comparing.ref, text);
+            await store({ ref: comparing.ref, text }, comparing.target, { expectedVersion: comparing.version });
+          }}
+        />
       )}
     </>
   );

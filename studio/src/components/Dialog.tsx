@@ -8,26 +8,29 @@ import { Icon } from "./Icon";
  * Every dialog has the same parts (docs/design.md, "Dialogs"): a
  * head with the title, an optional lead line under it and a close button,
  * then the body, then the buttons on the right. With `wide`, room for a
- * list, such as a schema check's results.
+ * list, such as a schema check's results; with `size="full"`, most of the
+ * window, for two texts side by side. A `held` dialog, whose contents the
+ * user worked on, closes only by its buttons, not by Escape or a click
+ * outside.
  */
-export function Dialog({ title, lead, children, onClose, wide }: { title: string; lead?: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean }) {
+export function Dialog({ title, lead, children, onClose, wide, size, held }: { title: string; lead?: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean; size?: "full"; held?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !held && onClose();
     window.addEventListener("keydown", onKey);
     box.current?.querySelector<HTMLElement>("input, button.primary, button.danger")?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, held]);
   // On the page's body, so that its glass blurs what is behind it.
   return createPortal(
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={wide ? "dialog wide" : "dialog"} role="dialog" aria-modal="true" aria-label={title} ref={box}>
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !held && onClose()}>
+      <div className={size === "full" ? "dialog full" : wide ? "dialog wide" : "dialog"} role="dialog" aria-modal="true" aria-label={title} ref={box}>
         <div className="dialog-head">
           <div className="dialog-title">
             <h2>{title}</h2>
             {lead && <div className="dialog-lead">{lead}</div>}
           </div>
-          <button type="button" className="btn ghost icon" aria-label="Close" title="Close (Esc)" onClick={onClose}>
+          <button type="button" className="btn ghost icon" aria-label="Close" title={held ? "Close" : "Close (Esc)"} onClick={onClose}>
             <Icon name="x" size={14} />
           </button>
         </div>
@@ -54,6 +57,7 @@ function Buttons({
   kind,
   disabled,
   aside,
+  other,
   onClose,
   onAct,
 }: {
@@ -63,6 +67,8 @@ function Buttons({
   disabled: boolean;
   /** A short note at the row's left, such as the name a file is saved as. */
   aside?: ReactNode;
+  /** A second way on, between Cancel and the action. */
+  other?: { label: string; onAct(): void };
   onClose(): void;
   onAct?(): void;
 }) {
@@ -72,6 +78,11 @@ function Buttons({
       <button type="button" className="btn form" onClick={onClose}>
         {cancel}
       </button>
+      {other && (
+        <button type="button" className="btn form" disabled={disabled} onClick={other.onAct}>
+          {other.label}
+        </button>
+      )}
       <button type={onAct ? "button" : "submit"} className={`btn form ${kind}`} disabled={disabled} onClick={onAct}>
         {action}
       </button>
@@ -150,6 +161,7 @@ export function ConfirmDialog({
   action,
   cancel = "Cancel",
   danger = true,
+  other,
   onConfirm,
   onClose,
 }: {
@@ -160,11 +172,25 @@ export function ConfirmDialog({
   cancel?: string;
   /** A red button, for what cannot be undone. */
   danger?: boolean;
+  /** Another way on, such as comparing first; the dialog closes when it is done. */
+  other?: { label: string; onAct(): Promise<void> };
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const act = async (does: () => Promise<void>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await does();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Dialog title={title} onClose={onClose}>
       <div className="dialog-form">
@@ -180,17 +206,8 @@ export function ConfirmDialog({
           kind={danger ? "danger" : "primary"}
           disabled={busy}
           onClose={onClose}
-          onAct={async () => {
-            setBusy(true);
-            try {
-              await onConfirm();
-              onClose();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : String(err));
-            } finally {
-              setBusy(false);
-            }
-          }}
+          other={other && { label: other.label, onAct: () => void act(other.onAct) }}
+          onAct={() => void act(onConfirm)}
         />
       </div>
     </Dialog>
