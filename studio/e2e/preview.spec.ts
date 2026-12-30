@@ -119,3 +119,35 @@ test("shows the output inline where the preview page cannot be framed", async ({
   await expect(frame).toHaveAttribute("srcdoc", /Letter/, { timeout: 15_000 });
   await expect(page.frameLocator('iframe[title="Preview of Principal result"]').locator("h1")).toHaveText("Letter");
 });
+
+/** A red dot, 1 by 1. */
+const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
+
+test("puts the stylesheets and pictures next to the document into the page", async ({ page }) => {
+  await login(page);
+  const c = await connect({
+    port: Number(process.env.URDR_PORT),
+    ca: readFileSync(join(process.env.URDR_DATA_DIR!, "tls", "server.crt"), "utf8"),
+    username: "admin",
+    password: PASSWORD,
+  });
+  await c.createCollection("previews", "letters/img");
+  await c.storeBinary("previews", "letters/img/dot.png", DOT);
+  await c.storeBinary("previews", "letters/page.css", "p { color: rgb(4, 5, 6); background: url(img/dot.png); }");
+  await c.storeDocument(
+    "previews",
+    "letters/preview.xsl",
+    `<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:output method="html"/><xsl:template match="/letter"><html><head><link rel="stylesheet" href="page.css"/></head><body><img src="img/dot.png" alt="dot"/><img src="img/none.png" alt="none"/><xsl:copy-of select="p"/></body></html></xsl:template></xsl:stylesheet>`,
+    { mode: "replace" },
+  );
+  await c.close();
+  await openLetter(page);
+  await page.getByRole("textbox", { name: "Document" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Preview with its stylesheet" }).click();
+  const frame = page.frameLocator('iframe[title="Preview of Principal result"]');
+  await expect(frame.locator("p")).toHaveCSS("color", "rgb(4, 5, 6)", { timeout: 15_000 });
+  await expect(frame.locator("p")).toHaveCSS("background-image", /^url\("data:image\/png/);
+  await expect.poll(() => frame.getByAltText("dot").evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBe(1);
+  // One that isn't there stays as written.
+  await expect(frame.getByAltText("none")).toHaveAttribute("src", "img/none.png");
+});

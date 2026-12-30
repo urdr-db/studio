@@ -34,7 +34,7 @@ import { outputSchemas } from "../editor/xslComplete";
 import { checkNames, type NameProblem } from "../editor/xslNames";
 import { renamable, renameChanges } from "../editor/xslRename";
 import { readDocs, type SchemaDocs } from "../editor/schemaDocs";
-import { onOddCompile } from "../editor/odd";
+import { compileOdd, onOddCompile } from "../editor/odd";
 import { OfflineTransformError, projectUri, transformOffline } from "../editor/offlineTransform";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -64,7 +64,8 @@ import { highlighted, highlightedBlocks, type CodeKind } from "../editor/highlig
 import { below, useDismiss } from "../lib/dismiss";
 import { editorSize, EXPLORER, explorerName, useStoredSize } from "../lib/layout";
 import { clearHistory, finishRun, historyRuns, KEEP_UNSAVED, loadHistory, loadTabs, onHistory, pushHistory, removeHistory, saveTabs, type Run as PastRun, type StoredDocument, type StoredTab } from "../lib/storage";
-import { createFile, fileKind, getProject, listEntries, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, readFile, updateProject, within, writeFile, type FileRef, type Project } from "../lib/projects";
+import { badName, createFile, fileKind, getProject, listEntries, NEW_KINDS, type NewKind, kindMismatch, nameOf, newKindOf, onProjects as onProjectChange, readBytes, readFile, updateProject, within, writeFile, type FileRef, type Project } from "../lib/projects";
+import { withFiles } from "../lib/previewFiles";
 import { tabName } from "../lib/tabname";
 import { textActions } from "../lib/editmenu";
 import { pathAt } from "../editor/pathAt";
@@ -78,7 +79,7 @@ import { parseVariables } from "../lib/variables";
 import type { Found, FoundItem } from "../lib/found";
 import { locatablePath, readablePath, xpathStylesheet } from "../editor/xpath";
 import { idDefinition, outsidePointerAt, pointersTo } from "../editor/idLinks";
-import { findReferences, goToDefinition, KIND_LABEL, outlineOf, storedRef, storedUri, type ModuleLanguage, type OutlineEntry } from "../editor/codeNavigation";
+import { findReferences, goToDefinition, importedNames, KIND_LABEL, outlineOf, storedRef, storedUri, type ModuleLanguage, type OutlineEntry } from "../editor/codeNavigation";
 import { isStylesheet, xmlStylesheetHref, NEW_STYLESHEET, schemaNotStylesheet, outputFileName, outputKind, parseParameters, previewable, type Output } from "../lib/transform";
 
 /** The languages a tab that is not a file or a document can be. */
@@ -343,6 +344,9 @@ const MODULE_AGE = 30_000;
 const MOST_COLLECTIONS = 100;
 const MOST_STYLESHEETS = 200;
 const STYLESHEET = /\.xslt?$/i;
+
+/** Whether a TEI document is an ODD: it specifies a schema. */
+const isOdd = (text: string) => /<(?:[\w.-]+:)?schemaSpec[\s>]/.test(text) && text.includes("http://www.tei-c.org/ns/1.0");
 
 type ModuleTab = Pick<StoredTab, "document" | "file" | "title">;
 
@@ -1902,6 +1906,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     checker: () => currentChecker(checker) ?? (VALIDATOR_BUILT ? browserChecker : undefined),
     language: () => (active.xpath || (active.file && fileKind(active.file.path) === "xpath") ? "xpath" : "xquery"),
     navigate: (v, what) => navigate(v, what),
+    imported: async (text) => (/\bimport\s+module\b/.test(text) ? importedNames(moduleUri(active), text, stylesheetReader(active)) : []),
     lister,
   };
 
@@ -2209,6 +2214,20 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
     return "text" in found ? found.text : undefined;
   };
 
+  /** An HTML output with the project's or database's files it names by a
+   * relative address, next to the tab's source, else the stylesheet. */
+  const withPreviewFiles = (tab: Tab, html: string): Promise<string> => {
+    const source = tabsRef.current.find((t) => t.id === tab.sourceTab);
+    const base = source && (source.file || source.document) ? moduleUri(source) : tab.context?.path ? storedUri(tab.context.database, tab.context.path) : moduleUri(tab);
+    const projectId = tab.file?.project ?? source?.file?.project ?? project?.id;
+    return withFiles(html, base, async (uri) => {
+      const stored = storedRef(uri);
+      if (stored) return client ? (await client.retrieve(stored.database, stored.path)).data : undefined;
+      if (!uri.startsWith(PROJECT_SCHEME) || projectId === undefined) return undefined;
+      return readBytes({ project: projectId, path: decodeURI(uri.slice(PROJECT_SCHEME.length)) });
+    });
+  };
+
   /** Texts of stored modules read lately, so that checking as one types
    * does not ask the server for each of them every time. */
   const storedTexts = useRef(new Map<string, { at: number; text: Promise<string | undefined> }>());
@@ -2370,6 +2389,32 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       }, failed);
     }
     return true;
+  };
+
+  /** The schema an ODD in a project file compiles to, being saved: the
+   * file's project, its folder, and the names taken there. */
+  const [savingOdd, setSavingOdd] = useState<{ tab: number; ref: FileRef; taken: Set<string> }>();
+  const compileTab = async (tab: Tab): Promise<string> => {
+    const uri = moduleUri(tab);
+    const projectId = tab.file?.project ?? project?.id;
+    return compileOdd(uri, async (u) => (u === uri ? tabText(tab.id) : readModule(u, projectId)), projectId);
+  };
+  /** Saves the RELAX NG schema of the active tab's ODD: next to a project
+   * file, else as a download. */
+  const saveOdd = async (tab: Tab) => {
+    if (tab.file) {
+      const p = await getProject(tab.file.project);
+      const taken = new Set(p ? (await listEntries(p)).files.map((f) => f.path) : []);
+      setSavingOdd({ tab: tab.id, ref: { project: tab.file.project, path: `${tab.file.path.replace(/\.odd(\.xml)?$|\.xml$/i, "")}.rng` }, taken });
+      return;
+    }
+    try {
+      const url = URL.createObjectURL(new Blob([await compileTab(tab)], { type: "application/xml" }));
+      Object.assign(document.createElement("a"), { href: url, download: `${tab.title.replace(/\.odd(\.xml)?$|\.xml$/i, "")}.rng` }).click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      note(tab.id, { kind: "error", text: e instanceof Error ? e.message : String(e) }, true);
+    }
   };
 
   /** The name being renamed: where it is, in which text, and the
@@ -2967,6 +3012,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
                 name={active.title}
                 hasSource={!!active.context || active.sourceTab !== undefined || !!active.initialTemplate?.trim()}
                 previews={active.previews ?? []}
+                prepare={(html) => withPreviewFiles(active, html)}
                 onPreview={(i) => patch(active.id, (t) => ({ previews: t.previews?.includes(i) ? t.previews.filter((x) => x !== i) : [...(t.previews ?? []), i] }))}
               />
             )}
@@ -3051,6 +3097,29 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
         >
           Its transaction on {tabs.find((t) => t.id === closingTx)?.tx?.database} is still open. Closing the tab rolls it back, so none of its steps are saved. To keep them, commit first.
         </ConfirmDialog>
+      )}
+      {savingOdd && (
+        <NameDialog
+          title="Save as RELAX NG"
+          lead="Compiles the ODD, which may take from a few seconds to a few minutes, and saves the schema in the project, with the ODD's Schematron rules in it."
+          label="File"
+          action="Save"
+          initial={savingOdd.ref.path}
+          note={(path) => (savingOdd.taken.has(path) ? "Replaces the file of that name." : undefined)}
+          onClose={() => setSavingOdd(undefined)}
+          onSubmit={async (path) => {
+            const tab = tabsRef.current.find((t) => t.id === savingOdd.tab);
+            if (!tab) return;
+            const wrong = path.split("/").map(badName).find(Boolean);
+            if (wrong) throw new Error(wrong);
+            const ref = { project: savingOdd.ref.project, path };
+            if (tabsRef.current.some((t) => t.file && sameFile(t.file, ref))) throw new Error(`${path} is open in a tab. Close it first.`);
+            const rng = await compileTab(tab);
+            if (savingOdd.taken.has(path)) await writeFile(ref, rng, { force: true });
+            else await createFile(ref, rng);
+            onStatus(`Saved ${path}`);
+          }}
+        />
       )}
       {renamingName && (
         <NameDialog
@@ -3181,6 +3250,7 @@ export function Workbench({ client, project, onSwitchProject, onProjects, onBrow
       { label: "Find and replace", hint: `${mod}F`, onSelect: command(openSearchPanel) },
       { label: "Go to line", hint: actionKey("goToLine"), onSelect: command(gotoLine) },
       xml && !active.stylesheet && !!xmlStylesheetHref(text) && { label: "Preview with its stylesheet", onSelect: previewWithStylesheet },
+      xml && !active.stylesheet && VALIDATOR_BUILT && isOdd(text) && { label: "Save as RELAX NG…", onSelect: () => void saveOdd(active) },
       xml && { label: "Copy XPath", onSelect: () => copyXPath() },
       xml && { label: "Evaluate XPath…", onSelect: () => patch(active.id, () => ({ view: "found", found: undefined })) },
       (xml || !!language) && "-",
@@ -3757,6 +3827,7 @@ function Outputs({
   hasSource,
   previews,
   onPreview,
+  prepare,
 }: {
   outputs: Output[];
   status: Status;
@@ -3765,6 +3836,8 @@ function Outputs({
   /** The outputs shown as pages, by their place. */
   previews: number[];
   onPreview(i: number): void;
+  /** Puts the files a page names into it. */
+  prepare(html: string): Promise<string>;
 }) {
   if (!outputs.length) {
     return (
@@ -3821,7 +3894,7 @@ function Outputs({
               </span>
             </div>
             {preview ? (
-              <HtmlPreview title={`Preview of ${label}`} html={o.text} />
+              <HtmlPreview title={`Preview of ${label}`} output={o.text} prepare={prepare} />
             ) : (
               <pre>{highlighted(o.text, outputKind(o))}</pre>
             )}

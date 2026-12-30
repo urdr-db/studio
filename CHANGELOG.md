@@ -10,6 +10,9 @@
 - Stylesheets: **F2** on a variable, parameter, function, template, mode, key or attribute set renames it everywhere, also in included stylesheets and in those that include this one, which open in tabs. A rename that would change what the stylesheet does is refused, with the reason.
 - Stylesheets: pointing at a function, variable, template, key, mode, element name or `xsl:` instruction says what it is. While a call is typed, a box shows its arguments (**Ctrl+Shift+Space** opens it).
 - Stylesheets: `xsl:` tags have a colour of their own, and XPath in text is coloured where `expand-text` is on.
+- Previews show the stylesheets, pictures, fonts and media that an HTML output names by a relative address, from the project or the database, next to the source document.
+- **Save as RELAX NG…** in the menu of a TEI ODD saves the schema it compiles to.
+- XQuery: the functions and variables of imported modules are suggested, and so are the functions of `file:`.
 - Studio uses the VS Code extension's own files for navigation and formatting, from its repository pinned at `extension/`, instead of copies. After pulling, run `git submodule update --init`.
 
 ## 0.8.0

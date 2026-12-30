@@ -828,6 +828,15 @@ export function sameBookmark(a: Bookmark, b: Bookmark): boolean {
   return a.kind === b.kind && a.database === b.database && a.path === b.path;
 }
 
+/** A file's bytes. In a project kept in a folder, also of the files the
+ * project doesn't list, such as pictures. */
+export async function readBytes(ref: FileRef): Promise<Uint8Array | undefined> {
+  const handle = await folderOf(ref.project);
+  if (handle) return disk.readBytes(handle, ref.path);
+  const file = await readFile(ref);
+  return file && new TextEncoder().encode(file.text);
+}
+
 /** Creates a file; fails if a file or folder of that path exists. */
 export async function createFile(ref: FileRef, text: string): Promise<void> {
   persist();

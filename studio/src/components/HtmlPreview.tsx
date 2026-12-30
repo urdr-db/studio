@@ -25,7 +25,22 @@ const PAGE = DESKTOP
 /** How long the page may take to say it is ready. */
 const READY_WAIT = 3000;
 
-export function HtmlPreview({ html, title }: { html: string; title: string }) {
+/** Shows `output` as a page. `prepare` puts in what its frame can't read
+ * itself (`lib/previewFiles.ts`); the page before stays until it has. */
+export function HtmlPreview({ output, title, prepare }: { output: string; title: string; prepare: (html: string) => Promise<string> }) {
+  const [html, setHtml] = useState<string>();
+  useEffect(() => {
+    let latest = true;
+    prepare(output).then(
+      (h) => latest && setHtml(h),
+      () => latest && setHtml(output),
+    );
+    return () => {
+      latest = false;
+    };
+    // Only another output is prepared again: `prepare` is new each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [output]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [inline, setInline] = useState(false);
   const ready = useRef(false);
@@ -37,7 +52,7 @@ export function HtmlPreview({ html, title }: { html: string; title: string }) {
       const w = frame.current?.contentWindow;
       if (!w || e.source !== w || !(e.data && (e.data as { previewReady?: boolean }).previewReady)) return;
       ready.current = true;
-      w.postMessage({ html: latest.current }, "*");
+      if (latest.current !== undefined) w.postMessage({ html: latest.current }, "*");
     };
     addEventListener("message", onMessage);
     const waiting = setTimeout(() => {
@@ -50,7 +65,7 @@ export function HtmlPreview({ html, title }: { html: string; title: string }) {
   }, []);
 
   useEffect(() => {
-    if (ready.current) frame.current?.contentWindow?.postMessage({ html }, "*");
+    if (ready.current && html !== undefined) frame.current?.contentWindow?.postMessage({ html }, "*");
   }, [html]);
 
   // Each has a key of its own, so the inline output gets a new frame

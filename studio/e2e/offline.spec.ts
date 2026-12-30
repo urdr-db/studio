@@ -385,6 +385,16 @@ test("the offline app checks a project file against a TEI ODD it names, compiled
   await replaceDocument(page, `${hint}\n<TEI xmlns="http://www.tei-c.org/ns/1.0">${header}<text><body><p>Hi</p></body></text></TEI>`);
   await expect(checks.locator(".message.problem")).toHaveCount(0, { timeout: 30_000 });
   await expect(checks).toContainText("valid against mine.odd");
+
+  // The schema itself, saved in the project; it is compiled already.
+  await panel(page).getByRole("treeitem", { name: "mine.odd" }).or(panel(page).getByRole("button", { name: "mine.odd" })).first().click();
+  await page.getByRole("textbox", { name: "Document" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Save as RELAX NG…" }).click();
+  await expect(dialog(page).getByLabel("File")).toHaveValue("mine.rng");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator(".statusline")).toContainText("Saved mine.rng");
+  await expect(panel(page)).toContainText("mine.rng");
   await context.setOffline(false);
 });
 
