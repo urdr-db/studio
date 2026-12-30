@@ -424,19 +424,16 @@ textarea.input.mono {
   }
 }
 
+/* The name and the line under it stand at the foot. */
 .hero .wordmark {
-  /* The U's stem, not its side bearing, stands on the words' left edge. */
-  margin-left: -0.075em;
-  /* The name and the line under it stand at the foot. */
+  display: block;
+  width: clamp(260px, 30vw, 480px);
+  max-width: 100%;
   margin-top: auto;
-  font-size: clamp(96px, 12vw, 176px);
-  font-weight: 600;
-  line-height: 0.9;
-  letter-spacing: -0.055em;
 }
 
 .hero .tagline {
-  font-size: 21px;
+  font-size: var(--xxl);
   line-height: 1.35;
   letter-spacing: -0.01em;
   color: rgba(238, 245, 241, 0.88);
@@ -482,7 +479,7 @@ textarea.input.mono {
   }
 
   .hero .wordmark {
-    font-size: 80px;
+    width: 200px;
   }
 
   .hero .tagline {
@@ -504,7 +501,7 @@ textarea.input.mono {
 .connect h1,
 .connect h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--xxl);
   font-weight: 600;
   letter-spacing: -0.025em;
 }
@@ -6048,7 +6045,7 @@ textarea.input.mono {
 .checking-line {
   margin: 0;
   min-height: 2.5em;
-  font-size: 30px;
+  font-size: var(--xxxl);
   font-weight: 500;
   letter-spacing: -0.025em;
   line-height: 1.25;

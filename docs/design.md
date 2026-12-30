@@ -56,7 +56,7 @@ Text keeps a contrast of at least 4.5:1 on its background in both themes.
 
 ## Type
 
-Inter for the interface and JetBrains Mono for code. Both are under the SIL Open Font License and are bundled, not loaded from a CDN. In the title bar the name "Urðr" is set in Inter semibold, phthalo; on the start screen's ink it is set large in Inter semibold, tightly spaced (-0.055em).
+Inter for the interface and JetBrains Mono for code. Both are under the SIL Open Font License and are bundled, not loaded from a CDN. In the title bar the name "Urðr" is set in Inter semibold, phthalo; on the start screen's ink it is a drawing (`Wordmark.tsx`) of the letters of Instrument Serif, with the cross stroke the font leaves out of its ð. Nothing else is set in that font.
 
 | Size | px | Use |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Inter for the interface and JetBrains Mono for code. Both are under the SIL Open
 | `md` | 13 | body text and code |
 | `lg` | 15 | panel titles |
 | `xl` | 18 | page headings |
-| `2xl` | 24 | large headings |
+| `2xl` | 24 | large headings, the start screen's tagline and panel headings |
 | `3xl` | 32 | largest headings |
 
 Only headings use `xl` and above. The login name is part of the illustration, not the scale.
